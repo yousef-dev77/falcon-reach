@@ -20,6 +20,9 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 - Gold tables use row-level security. Stock movements, transfer documents, adjustment documents and audit logs are read-only to authenticated browser clients; all stock changes use transactional database functions.
 - Transfer drafts snapshot item weights and source location. Approval rechecks the snapshots, verifies access to both branches, writes paired source/destination movements and updates the item's branch/location atomically.
 - Counted adjustment drafts preserve system and counted gross/stone weights. Approval requires owner/manager authority, enforces separation of duties for non-owners, rechecks the original snapshot and posts the weight difference with the item update atomically.
+- Gold sales snapshot the selected branch/global selling price, effective date, karat purity, weights, labour, stone value, discount, tax and purchase-cost currency. A draft does not move stock; confirmation rechecks each item and atomically marks it sold, writes the stock-out movements and confirms mixed payment lines. Any invoice discount or customer credit requires owner/manager confirmation.
+- Sale payments and return refunds are held in a gold cash subledger. They do not mutate legacy ERP cash-box/bank balances or create journal entries yet; financial posting and reconciliation remain in phase 8.
+- Returns are whole-piece returns linked to the original confirmed invoice. Drafts reserve the selected sale lines from other return drafts; approval rechecks the sold item, restores it to its original active location, posts the stock-in movement, recalculates invoice due reduction and records any cash refund or customer credit.
 - Gold items are read-only to browser clients. `gold_create_item` validates the user, branch, karat, location, decimal precision and positive net weight, then creates the item and its opening stock movement in one database transaction.
 - Gold locations can be created by owner, manager or inventory roles in the assigned branch. There is no hard-delete workflow.
 - Price history is append-only from the browser: new price records are inserted; prior prices are never overwritten.
@@ -47,12 +50,20 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 
 The initial migration is additive and seeds the four requested standard karats only. It does not seed prices, inventory, opening balances, users or accounting accounts.
 
+## Sales and returns database objects
+
+- gold_sales, gold_sale_lines and gold_sale_payments
+- gold_sale_returns, gold_sale_return_lines and gold_sale_return_refunds
+- gold_cash_movements and gold_customer_credit_movements
+
+Sales confirmation records the inventory issue and confirmed payment subledger entries. Returns restore the original whole item and record either a refund or customer credit. These records are isolated from legacy ERP cash-box balances and journal entries until the financial integration phase.
+
 ## Planned implementation sequence
 
 1. Separate gold login, authorization, responsive workspace shell and live dashboard — foundation added.
 2. Item and location management, atomic opening movements and append-only price history — first operational screens added.
 3. Stock ledger, stock transfer and adjustment workflows with approvals — stock control screens and transactional RPCs added.
-4. Gold sales, returns, invoice price snapshots and mixed payments.
+4. Gold sales, returns, invoice price snapshots and mixed payments — sales and return workflows added.
 5. Scrap purchases, seller identity capture and exchange transactions.
 6. Supplier/workshop dual monetary and weight ledgers.
 7. Workshop, melting, reservations and repairs.
@@ -61,4 +72,4 @@ The initial migration is additive and seeds the four requested standard karats o
 
 ## Deployment note
 
-The SQL migration must be applied to the connected Supabase project before Falcon Gold login can authorize users or the dashboard can read its tables. No production migration is applied automatically by committing this file.
+The SQL migrations must be applied to the connected Supabase project in filename order before Falcon Gold can use the new workflows. Committing these files does not apply them to production automatically.
