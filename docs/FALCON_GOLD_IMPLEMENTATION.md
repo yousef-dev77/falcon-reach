@@ -17,7 +17,9 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 - Supported gold roles: owner, manager, accountant, sales, inventory, cashier, workshop, service.
 - A null \`branch_id\` on the access assignment means global gold access.
 - A branch-scoped assignment must be paired with a matching \`user_branch_assignments\` row.
-- Gold tables use row-level security. Gold stock movements and audit logs are read-only to authenticated browser clients; future write operations must use transactional database functions.
+- Gold tables use row-level security. Stock movements, transfer documents, adjustment documents and audit logs are read-only to authenticated browser clients; all stock changes use transactional database functions.
+- Transfer drafts snapshot item weights and source location. Approval rechecks the snapshots, verifies access to both branches, writes paired source/destination movements and updates the item's branch/location atomically.
+- Counted adjustment drafts preserve system and counted gross/stone weights. Approval requires owner/manager authority, enforces separation of duties for non-owners, rechecks the original snapshot and posts the weight difference with the item update atomically.
 - Gold items are read-only to browser clients. `gold_create_item` validates the user, branch, karat, location, decimal precision and positive net weight, then creates the item and its opening stock movement in one database transaction.
 - Gold locations can be created by owner, manager or inventory roles in the assigned branch. There is no hard-delete workflow.
 - Price history is append-only from the browser: new price records are inserted; prior prices are never overwritten.
@@ -38,8 +40,10 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 - \`gold_locations\`
 - \`gold_items\`
 - \`gold_price_history\`
-- \`gold_stock_movements\`
+- \`gold_stock_movements\` (location-aware, item snapshots and signed net movement)
 - \`gold_audit_logs\`
+- \`gold_stock_transfers\` / \`gold_stock_transfer_lines\`
+- \`gold_stock_adjustments\` / \`gold_stock_adjustment_lines\`
 
 The initial migration is additive and seeds the four requested standard karats only. It does not seed prices, inventory, opening balances, users or accounting accounts.
 
@@ -47,7 +51,7 @@ The initial migration is additive and seeds the four requested standard karats o
 
 1. Separate gold login, authorization, responsive workspace shell and live dashboard — foundation added.
 2. Item and location management, atomic opening movements and append-only price history — first operational screens added.
-3. Stock ledger, stock transfer and adjustment workflows with approvals.
+3. Stock ledger, stock transfer and adjustment workflows with approvals — stock control screens and transactional RPCs added.
 4. Gold sales, returns, invoice price snapshots and mixed payments.
 5. Scrap purchases, seller identity capture and exchange transactions.
 6. Supplier/workshop dual monetary and weight ledgers.
