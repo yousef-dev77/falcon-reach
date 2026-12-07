@@ -24,5 +24,7 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npx tsc --noEmit -p tsconfig.app.json
       - name: Build application
         run: npm run build
