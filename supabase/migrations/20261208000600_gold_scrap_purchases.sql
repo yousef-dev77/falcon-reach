@@ -11,8 +11,6 @@ CREATE TABLE IF NOT EXISTS public.gold_scrap_purchases (
   branch_id uuid NOT NULL REFERENCES public.branches(id) ON DELETE RESTRICT,
   location_id uuid NOT NULL REFERENCES public.gold_locations(id) ON DELETE RESTRICT,
   seller_name text NOT NULL,
-  seller_phone text,
-  seller_address text,
   purchase_date date NOT NULL DEFAULT CURRENT_DATE,
   currency_code char(3) NOT NULL CHECK (currency_code ~ '^[A-Z]{3}$'),
   status text NOT NULL DEFAULT 'draft'
@@ -43,6 +41,8 @@ CREATE TABLE IF NOT EXISTS public.gold_scrap_seller_identity (
   purchase_id uuid NOT NULL UNIQUE REFERENCES public.gold_scrap_purchases(id) ON DELETE RESTRICT,
   id_type text NOT NULL CHECK (id_type IN ('national_id', 'passport', 'residence_id', 'other')),
   id_number text NOT NULL CHECK (char_length(btrim(id_number)) BETWEEN 4 AND 80),
+  seller_phone text,
+  seller_address text,
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -193,20 +193,22 @@ BEGIN
     lpad(nextval('public.gold_scrap_purchase_number_seq')::text, 6, '0');
 
   INSERT INTO public.gold_scrap_purchases (
-    purchase_number, branch_id, location_id, seller_name, seller_phone,
-    seller_address, purchase_date, currency_code, notes, created_by
+    purchase_number, branch_id, location_id, seller_name,
+    purchase_date, currency_code, notes, created_by
   )
   VALUES (
     _purchase_number, _branch_id, _location_id, btrim(_seller_name),
-    NULLIF(btrim(_seller_phone), ''), NULLIF(btrim(_seller_address), ''),
     _purchase_date, _currency, NULLIF(btrim(_notes), ''), auth.uid()
   )
   RETURNING id INTO _purchase_id;
 
   INSERT INTO public.gold_scrap_seller_identity (
-    branch_id, purchase_id, id_type, id_number, created_by
+    branch_id, purchase_id, id_type, id_number, seller_phone, seller_address, created_by
   )
-  VALUES (_branch_id, _purchase_id, _id_type, btrim(_id_number), auth.uid());
+  VALUES (
+    _branch_id, _purchase_id, _id_type, btrim(_id_number),
+    NULLIF(btrim(_seller_phone), ''), NULLIF(btrim(_seller_address), ''), auth.uid()
+  );
 
   FOR _entry IN SELECT value FROM jsonb_array_elements(_lines) AS x(value)
   LOOP
@@ -412,7 +414,7 @@ BEGIN
       _line.item_name_snapshot, 'scrap', 'scrap',
       _line.karat_id, _line.gross_weight, _line.stone_weight,
       'per_gram', 0, _line.line_total, _purchase.currency_code, 'available',
-      'ذهب كسر مشتَرى من ' || _purchase.seller_name,
+      'ذهب كسر مشتَرى بموجب مستند ' || _purchase.purchase_number,
       'مستند شراء ' || _purchase.purchase_number,
       auth.uid(), auth.uid()
     )
