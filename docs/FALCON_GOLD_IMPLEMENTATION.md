@@ -24,6 +24,7 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 - Sale payments and return refunds are held in a gold cash subledger. They do not mutate legacy ERP cash-box/bank balances or create journal entries yet; financial posting and reconciliation remain in phase 8.
 - Returns are whole-piece returns linked to the original confirmed invoice. Drafts reserve the selected sale lines from other return drafts; approval rechecks the sold item, restores it to its original active location, posts the stock-in movement, recalculates invoice due reduction and records any cash refund or customer credit.
 - Scrap/used-gold purchases capture seller name, contact details and identity number. Phone, address and identity number are stored together in a separate private table readable only by owner, manager and accountant roles; the general purchase list exposes the seller name only. Purchase lines snapshot branch/global buy price, effective date, karat and weights. Manager/owner/accountant confirmation creates one scrap inventory item per line, posts stock-in movements and cash-out entries atomically. Full seller payment is required; supplier credit is not yet enabled.
+- Gold exchanges capture the party's identity/contact data in a private table. Customer-supplied gold is valued using the branch/global buy price; shop-issued items use the branch/global sell price and preserve their original weights and purchase-cost currency. The difference is calculated server-side and must be settled in full through one or more cash/bank/card/reference lines. Owner/manager approval atomically issues the outgoing items, receives the incoming items, posts both stock movements and records the cash difference.
 - Gold items are read-only to browser clients. `gold_create_item` validates the user, branch, karat, location, decimal precision and positive net weight, then creates the item and its opening stock movement in one database transaction.
 - Gold locations can be created by owner, manager or inventory roles in the assigned branch. There is no hard-delete workflow.
 - Price history is append-only from the browser: new price records are inserted; prior prices are never overwritten.
@@ -57,7 +58,9 @@ The initial migration is additive and seeds the four requested standard karats o
 - gold_sale_returns, gold_sale_return_lines and gold_sale_return_refunds
 - gold_cash_movements and gold_customer_credit_movements
 - gold_scrap_purchases, gold_scrap_purchase_lines and gold_scrap_purchase_payments
-- gold_scrap_seller_identity (private identity data)
+- gold_scrap_seller_identity (private identity/contact data)
+- gold_exchanges, gold_exchange_in_lines, gold_exchange_out_lines and gold_exchange_cash_lines
+- gold_exchange_party_identity (private identity/contact data)
 
 Sales confirmation records the inventory issue and confirmed payment subledger entries. Returns restore the original whole item and record either a refund or customer credit. These records are isolated from legacy ERP cash-box balances and journal entries until the financial integration phase.
 
@@ -67,7 +70,7 @@ Sales confirmation records the inventory issue and confirmed payment subledger e
 2. Item and location management, atomic opening movements and append-only price history — first operational screens added.
 3. Stock ledger, stock transfer and adjustment workflows with approvals — stock control screens and transactional RPCs added.
 4. Gold sales, returns, invoice price snapshots and mixed payments — sales and return workflows added.
-5. Scrap purchases and seller identity capture — purchase workflow added. Exchange transactions remain in the next phase.
+5. Scrap purchases, seller identity capture and exchange transactions — purchase and exchange workflows added.
 6. Supplier/workshop dual monetary and weight ledgers.
 7. Workshop, melting, reservations and repairs.
 8. Financial posting, reports, permissions and audit review.
