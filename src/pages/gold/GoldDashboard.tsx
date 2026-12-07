@@ -20,7 +20,7 @@ function formatMoney(value: string | number | null | undefined) {
   const raw = String(value ?? "0");
   const parts = raw.split(".");
   const whole = (parts[0] || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const fraction = ((parts[1] || "") + "00").slice(0, 2);
+  const fraction = ((parts[1] || "") + "0000").slice(0, 4);
   return whole + "." + fraction;
 }
 
@@ -80,7 +80,7 @@ export default function GoldDashboard() {
   );
 
   const getPrice = (karatId: string) => {
-    const matching = prices.filter((price: any) => price.karat_id === karatId);
+    const matching = prices.filter((price: any) => price.karat_id === karatId && price.currency_code === "YER");
     return matching.find((price: any) => price.branch_id === activeBranch?.id)
       || matching.find((price: any) => price.branch_id === null)
       || null;

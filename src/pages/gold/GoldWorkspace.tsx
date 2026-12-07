@@ -1,6 +1,9 @@
 import { Navigate, useLocation } from "react-router-dom";
 import GoldDashboard from "./GoldDashboard";
 import GoldPlaceholder from "./GoldPlaceholder";
+import GoldInventory from "./GoldInventory";
+import GoldLocations from "./GoldLocations";
+import GoldPrices from "./GoldPrices";
 
 const PAGES: Record<string, { title: string; description: string }> = {
   "/gold/inventory": {
@@ -63,6 +66,9 @@ export default function GoldWorkspace() {
 
   if (path === "/gold") return <Navigate to="/gold/dashboard" replace />;
   if (path === "/gold/dashboard") return <GoldDashboard />;
+  if (path === "/gold/inventory") return <GoldInventory />;
+  if (path === "/gold/locations") return <GoldLocations />;
+  if (path === "/gold/prices") return <GoldPrices />;
 
   const page = PAGES[path];
   if (!page) {
