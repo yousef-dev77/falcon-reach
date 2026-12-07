@@ -15,8 +15,8 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 - Existing ERP administrators (\`public.has_role(auth.uid(), 'admin')\`) can enter Falcon Gold.
 - Other users need an active row in \`public.gold_user_access\`.
 - Supported gold roles: owner, manager, accountant, sales, inventory, cashier, workshop, service.
-- A null \`branch_id\` on the access assignment means global gold access.
-- A branch-scoped assignment must be paired with a matching \`user_branch_assignments\` row.
+- A null \`branch_id\` on the gold access assignment grants that gold role across the user's ERP-assigned branches; it does not bypass the ERP branch assignment directory.
+- A branch-scoped gold assignment is valid only when a matching \`user_branch_assignments\` row exists for the same branch.
 - Gold tables use row-level security. Stock movements, transfer documents, adjustment documents and audit logs are read-only to authenticated browser clients; all stock changes use transactional database functions.
 - Transfer drafts snapshot item weights and source location. Approval rechecks the snapshots, verifies access to both branches, writes paired source/destination movements and updates the item's branch/location atomically.
 - Counted adjustment drafts preserve system and counted gross/stone weights. Approval requires owner/manager authority, enforces separation of duties for non-owners, rechecks the original snapshot and posts the weight difference with the item update atomically.
