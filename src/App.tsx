@@ -17,6 +17,10 @@ import ReportBuilder from "./pages/ReportBuilder";
 import NotFound from "./pages/NotFound";
 import SessionSelector from "./pages/SessionSelector";
 import AppLauncher from "./pages/AppLauncher";
+import GoldLogin from "./pages/gold/GoldLogin";
+import GoldProtectedRoute from "./components/gold/GoldProtectedRoute";
+import GoldLayout from "./components/gold/GoldLayout";
+import GoldWorkspace from "./pages/gold/GoldWorkspace";
 
 // Finance Pages
 import Accounts from "./pages/finance/Accounts";
@@ -134,6 +138,18 @@ const App = () => (
             <BranchProvider>
               <Routes>
               <Route path="/auth" element={<Auth />} />
+              {/* Falcon Gold has a separate sign-in entry and isolated workspace. */}
+              <Route path="/gold/login" element={<GoldLogin />} />
+              <Route
+                path="/gold/*"
+                element={
+                  <GoldProtectedRoute>
+                    <GoldLayout>
+                      <GoldWorkspace />
+                    </GoldLayout>
+                  </GoldProtectedRoute>
+                }
+              />
               <Route path="/session" element={<ProtectedRoute><SessionSelector /></ProtectedRoute>} />
               <Route path="/setup" element={<ProtectedRoute><SetupWizard /></ProtectedRoute>} />
               <Route path="/" element={<ProtectedRoute><DashboardLayout><Index /></DashboardLayout></ProtectedRoute>} />

@@ -1,0 +1,59 @@
+# Falcon Gold — Implementation Notes
+
+## Product boundary
+
+Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon ERP repository. It reuses the existing Supabase authentication and branch directory, but it has its own route namespace, authorization assignments, navigation, dashboard and visual theme.
+
+- Entry: \`/gold/login\`
+- Workspace: \`/gold/dashboard\`
+- Branch selection: existing \`user_branch_assignments\` / \`BranchContext\`
+- No fiscal-period gate is imposed on the gold workspace. Financial posting rules will be enforced by the gold transaction services and accounting period controls when those workflows are implemented.
+- Existing ERP routes and data are not changed by the gold foundation migration.
+
+## Security model
+
+- Existing ERP administrators (\`public.has_role(auth.uid(), 'admin')\`) can enter Falcon Gold.
+- Other users need an active row in \`public.gold_user_access\`.
+- Supported gold roles: owner, manager, accountant, sales, inventory, cashier, workshop, service.
+- A null \`branch_id\` on the access assignment means global gold access.
+- A branch-scoped assignment must be paired with a matching \`user_branch_assignments\` row.
+- Gold tables use row-level security. Gold stock movements and audit logs are read-only to authenticated browser clients; future write operations must use transactional database functions.
+- Gold items are read-only to browser clients in this foundation stage. A later RPC will create an item and its opening movement atomically. This deliberately prevents creating an inventory item without a matching stock-ledger entry.
+- Price history is append-only from the browser: new price records are inserted; prior prices are never overwritten.
+
+## Weight and pricing precision
+
+- Gross, stone and net weights are stored as \`numeric(18,3)\` grams.
+- Net weight is a generated database column: gross weight minus non-gold stone weight.
+- Gold prices and per-gram labour rates use \`numeric(18,4)\`.
+- Currency amounts use \`numeric(18,2)\`.
+- The frontend calculation helper uses scaled \`BigInt\` arithmetic. It rejects weights with more than three decimal places and rates with more than four decimal places instead of silently rounding user input.
+- Karat purity ratios are nominal values (24/24, 22/24, 21/24, 18/24). Assay-specific purity adjustments and local legal conventions will be configurable in a later phase.
+
+## Foundation database objects
+
+- \`gold_user_access\`
+- \`gold_karats\`
+- \`gold_locations\`
+- \`gold_items\`
+- \`gold_price_history\`
+- \`gold_stock_movements\`
+- \`gold_audit_logs\`
+
+The initial migration is additive and seeds the four requested standard karats only. It does not seed prices, inventory, opening balances, users or accounting accounts.
+
+## Planned implementation sequence
+
+1. Separate gold login, authorization, responsive workspace shell and live dashboard.
+2. Item and location management using atomic database functions and matching stock movements.
+3. Price management, price snapshots and gold quote calculation.
+4. Sales, returns and mixed payments.
+5. Scrap purchases, seller identity capture and exchange transactions.
+6. Supplier/workshop dual monetary and weight ledgers.
+7. Workshop, melting, reservations and repairs.
+8. Financial posting, reports, permissions and audit review.
+9. Scale, barcode and printer device agent integration.
+
+## Deployment note
+
+The SQL migration must be applied to the connected Supabase project before Falcon Gold login can authorize users or the dashboard can read its tables. No production migration is applied automatically by committing this file.

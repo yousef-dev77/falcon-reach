@@ -1,0 +1,72 @@
+import { Navigate, useLocation } from "react-router-dom";
+import GoldDashboard from "./GoldDashboard";
+import GoldPlaceholder from "./GoldPlaceholder";
+
+const PAGES: Record<string, { title: string; description: string }> = {
+  "/gold/inventory": {
+    title: "الأصناف والقطع الذهبية",
+    description: "ملف مستقل لكل قطعة يتضمن العيار والوزن الإجمالي ووزن الأحجار وصافي الذهب والمصنعية والباركود وموقع التخزين.",
+  },
+  "/gold/locations": {
+    title: "الأماكن والخزائن",
+    description: "إدارة خزائن الذهب وواجهات العرض ومواقع التخزين والتحويل بينها مع الاحتفاظ بسجل حركة القطعة.",
+  },
+  "/gold/prices": {
+    title: "أسعار الذهب اليومية",
+    description: "تحديد أسعار الشراء والبيع لكل عيار وعملة وفرع، مع حفظ سجل زمني غير قابل للاستبدال للأسعار المستخدمة في الفواتير.",
+  },
+  "/gold/stock": {
+    title: "حركة المخزون والجرد",
+    description: "متابعة الرصيد بالقطع والجرامات لكل عيار، وحركات الوارد والصادر والتحويلات والجرد والفروقات المعتمدة.",
+  },
+  "/gold/sales": {
+    title: "مبيعات الذهب",
+    description: "فواتير بيع تفصيلية تحفظ سعر الجرام وقت البيع، والوزن الصافي والمصنعية والأحجار والخصم والضرائب والمدفوعات المختلطة.",
+  },
+  "/gold/purchases": {
+    title: "شراء الذهب والكسر",
+    description: "شراء الذهب المستعمل وتوثيق بيانات البائع والوزن المقبول ونسبة الهالك والشوائب وإضافة الذهب إلى مخزون الكسر.",
+  },
+  "/gold/exchanges": {
+    title: "الاستبدال والمقايضة",
+    description: "معاملة مترابطة تجمع شراء الذهب المستعمل وبيع الذهب الجديد وتسوية الفرق النقدي وترحيل الأوزان في عملية واحدة.",
+  },
+  "/gold/workshops": {
+    title: "الورش والصهر والتصنيع",
+    description: "متابعة الذهب لدى الورش، وأوامر الصهر والتصنيع، والأوزان المستلمة والناتجة والفاقد والتكلفة.",
+  },
+  "/gold/reservations": {
+    title: "الحجوزات والعربون",
+    description: "حجز القطع للعملاء مع تحديد سياسة تثبيت سعر الذهب والمصنعية والعربون وموعد انتهاء الحجز.",
+  },
+  "/gold/repairs": {
+    title: "الصيانة والتفصيل",
+    description: "استلام القطع من العملاء وتوثيق حالتها ووزنها ومراحل الإصلاح والذهب المضاف وتكلفة الخدمة عند التسليم.",
+  },
+  "/gold/partners": {
+    title: "العملاء والموردون",
+    description: "ملفات العملاء والموردين والورش وكشوف الحسابات النقدية والوزنية حسب العيار مع سجل كامل للحركات.",
+  },
+  "/gold/reports": {
+    title: "التقارير والتحليلات",
+    description: "تقارير المخزون والأرباح والمصنعية وفروق أسعار البيع والشراء وأرصدة الذهب لدى الورش والجرد.",
+  },
+  "/gold/settings": {
+    title: "الإعدادات والصلاحيات",
+    description: "إدارة مستخدمي الذهب وأدوارهم ونطاق الفروع وسياسات التسعير والطباعة وسجل التدقيق.",
+  },
+};
+
+export default function GoldWorkspace() {
+  const location = useLocation();
+  const path = location.pathname.replace(/\/+$/, "") || "/gold";
+
+  if (path === "/gold") return <Navigate to="/gold/dashboard" replace />;
+  if (path === "/gold/dashboard") return <GoldDashboard />;
+
+  const page = PAGES[path];
+  if (!page) {
+    return <GoldPlaceholder title="الصفحة غير موجودة" description="الرابط المطلوب غير متاح ضمن مساحة عمل الذهب." />;
+  }
+  return <GoldPlaceholder title={page.title} description={page.description} />;
+}
