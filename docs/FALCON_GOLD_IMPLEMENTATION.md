@@ -79,10 +79,14 @@ Sales confirmation records the inventory issue and confirmed payment subledger e
 4. Gold sales, returns, invoice price snapshots and mixed payments — sales and return workflows added.
 5. Scrap purchases, seller identity capture and exchange transactions — purchase and exchange workflows added.
 6. Supplier/workshop dual monetary and weight ledgers — partner directory, balances, opening statements and approved corrections added.
-7. Workshop, melting, reservations and repairs — workshop dispatch/return and service-charge posting added; melting, reservations and customer repairs remain pending.
+7. Workshop, melting, reservations and repairs — workshop dispatch/return and service-charge posting added; internal same-karat/same-cost-currency scrap melting added; external melting, mixed-karat assay/conversion, reservations and customer repairs remain pending.
 8. Financial posting, reports, permissions and audit review.
 9. Scale, barcode and printer device agent integration.
 
 ## Deployment note
 
 The SQL migrations must be applied to the connected Supabase project in filename order before Falcon Gold can use the new workflows. Committing these files does not apply them to production automatically.
+
+## Internal melting
+
+Owner/manager approval atomically consumes available same-karat/same-cost-currency scrap, writes outgoing and incoming stock movements, records loss, and creates a bullion item carrying the total historical input cost. No legacy general ledger posting is made. Melted inputs are excluded from active inventory totals. Mixed-karat refining, external melting and assay verification remain pending.

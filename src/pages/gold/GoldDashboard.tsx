@@ -74,7 +74,7 @@ export default function GoldDashboard() {
   const availableItems = items.filter((item: any) => item.status === "available");
   const reservedItems = items.filter((item: any) => item.status === "reserved");
   const workshopItems = items.filter((item: any) => item.status === "workshop" || item.status === "repair");
-  const activeItems = items.filter((item: any) => item.status !== "sold");
+  const activeItems = items.filter((item: any) => !["sold", "melted"].includes(item.status));
   const availableWeight = sumGoldWeights(
     availableItems.map((item: any) => String(item.net_gold_weight ?? "0"))
   );

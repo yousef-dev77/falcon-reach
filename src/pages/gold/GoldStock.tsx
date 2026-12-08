@@ -123,7 +123,7 @@ export default function GoldStock() {
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("gold_items")
         .select("id,item_code,barcode,name,item_type,status,branch_id,location_id,gross_weight,stone_weight,net_gold_weight,karat_id,karat:gold_karats(name,karat_value),location:gold_locations(name)")
-        .eq("branch_id", activeBranch!.id).neq("status", "sold")
+        .eq("branch_id", activeBranch!.id).not("status", "in", "(sold,melted)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data || [];
