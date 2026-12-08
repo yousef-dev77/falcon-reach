@@ -9,6 +9,7 @@ import GoldSales from "./GoldSales";
 import GoldScrapPurchases from "./GoldScrapPurchases";
 import GoldExchanges from "./GoldExchanges";
 import GoldPartners from "./GoldPartners";
+import GoldWorkshops from "./GoldWorkshops";
 
 const PAGES: Record<string, { title: string; description: string }> = {
   "/gold/inventory": {
@@ -79,6 +80,7 @@ export default function GoldWorkspace() {
   if (path === "/gold/purchases") return <GoldScrapPurchases />;
   if (path === "/gold/exchanges") return <GoldExchanges />;
   if (path === "/gold/partners") return <GoldPartners />;
+  if (path === "/gold/workshops") return <GoldWorkshops />;
 
   const page = PAGES[path];
   if (!page) {

@@ -26,6 +26,7 @@ Falcon Gold is a separate workspace and sign-in entry inside the existing Falcon
 - Scrap/used-gold purchases capture seller name, contact details and identity number. Phone, address and identity number are stored together in a separate private table readable only by owner, manager and accountant roles; the general purchase list exposes the seller name only. Purchase lines snapshot branch/global buy price, effective date, karat and weights. Manager/owner/accountant confirmation creates one scrap inventory item per line, posts stock-in movements and cash-out entries atomically. Full seller payment is required; supplier credit is not yet enabled.
 - Gold exchanges capture the party's identity/contact data in a private table. Customer-supplied gold is valued using the branch/global buy price; shop-issued items use the branch/global sell price and preserve their original weights and purchase-cost currency. The difference is calculated server-side and must be settled in full through one or more cash/bank/card/reference lines. Owner/manager approval atomically issues the outgoing items, receives the incoming items, posts both stock movements and records the cash difference.
 - Gold suppliers and workshops have a branch-scoped partner directory and two independent append-only ledgers: weight balances per karat and monetary balances per currency. Debit means the partner owes the business; credit means the business owes the partner. Opening balances and corrections are saved as drafts and require a second authorized user to approve; an owner may approve their own draft. Opening balances can be confirmed only once per partner. Weight and money are never netted across different karats or currencies.
+- Workshop orders snapshot the item, location, karat and weights before dispatch. Sending an order atomically posts stock-out movements, changes item status to workshop and debits the workshop's weight ledger. Returns may be partial by item; received weights update the item and stock ledger, credit the workshop's weight ledger, and retain any unaccepted weight shortage as a workshop balance. Accepted loss requires owner/manager/accountant authority. When all pieces return, the workshop service charge is posted as a payable in the partner's monetary ledger.
 - Gold items are read-only to browser clients. `gold_create_item` validates the user, branch, karat, location, decimal precision and positive net weight, then creates the item and its opening stock movement in one database transaction.
 - Gold locations can be created by owner, manager or inventory roles in the assigned branch. There is no hard-delete workflow.
 - Price history is append-only from the browser: new price records are inserted; prior prices are never overwritten.
@@ -66,6 +67,7 @@ The initial migration is additive and seeds the four requested standard karats o
 - gold_partner_ledger_adjustments and weight/money adjustment lines
 - gold_partner_weight_movements and gold_partner_money_movements (append-only ledgers)
 - gold_partner_weight_balances and gold_partner_money_balances (RLS-aware balance views)
+- gold_workshop_orders and gold_workshop_order_lines (item custody, actual returns and service charges)
 
 Sales confirmation records the inventory issue and confirmed payment subledger entries. Returns restore the original whole item and record either a refund or customer credit. These records are isolated from legacy ERP cash-box balances and journal entries until the financial integration phase.
 
@@ -77,7 +79,7 @@ Sales confirmation records the inventory issue and confirmed payment subledger e
 4. Gold sales, returns, invoice price snapshots and mixed payments — sales and return workflows added.
 5. Scrap purchases, seller identity capture and exchange transactions — purchase and exchange workflows added.
 6. Supplier/workshop dual monetary and weight ledgers — partner directory, balances, opening statements and approved corrections added.
-7. Workshop, melting, reservations and repairs.
+7. Workshop, melting, reservations and repairs — workshop dispatch/return and service-charge posting added; melting, reservations and customer repairs remain pending.
 8. Financial posting, reports, permissions and audit review.
 9. Scale, barcode and printer device agent integration.
 
