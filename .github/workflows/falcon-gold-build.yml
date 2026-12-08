@@ -23,7 +23,10 @@ jobs:
           node-version: 20
           cache: npm
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
+      - name: Check independent dependencies
+        run: |
+          if git grep -inE 'lovable|gpt-engineer|gptengineer|previewAuthStorage' -- src index.html vite.config.ts package.json package-lock.json drizzle.config.ts; then exit 1; fi
       - name: TypeScript check
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Build application
