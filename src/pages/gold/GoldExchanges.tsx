@@ -212,12 +212,12 @@ export default function GoldExchanges() {
   }));
   const incomingValid = incomingRows.length > 0 && incomingRows.every(row => !!row.quote);
   const outgoingValid = outgoingRows.length > 0 && outgoingRows.every(row => !!row.quote);
-  const incomingTotal = incomingRows.reduce((sum,row) => sum + Number(row.quote?.total || 0),0);
-  const outgoingTotal = outgoingRows.reduce((sum,row) => sum + Number(row.quote?.total || 0),0);
-  const cashDifference = outgoingTotal - incomingTotal;
-  const cashDirection = cashDifference > 0.001 ? "in" : cashDifference < -0.001 ? "out" : "none";
+  const incomingTotal = Math.round(incomingRows.reduce((sum,row) => sum + Number(row.quote?.total || 0),0) * 100) / 100;
+  const outgoingTotal = Math.round(outgoingRows.reduce((sum,row) => sum + Number(row.quote?.total || 0),0) * 100) / 100;
+  const cashDifference = Math.round((outgoingTotal - incomingTotal) * 100) / 100;
+  const cashDirection = cashDifference > 0 ? "in" : cashDifference < 0 ? "out" : "none";
   const cashAmount = Math.abs(cashDifference);
-  const cashPaid = cashLines.reduce((sum,row) => sum + (Number(row.amount) || 0),0);
+  const cashPaid = Math.round(cashLines.reduce((sum,row) => sum + (Number(row.amount) || 0),0) * 100) / 100;
 
   const invalidateExchanges = async () => {
     await Promise.all([
