@@ -1,0 +1,61 @@
+name: Falcon Gold database installation
+on:
+  push:
+    branches: [feature/gold-erp]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/falcon-gold-database.yml'
+      - 'docs/GOLD_TEST_DB_INSTALL.md'
+permissions:
+  contents: read
+concurrency:
+  group: falcon-gold-test-database
+  cancel-in-progress: false
+jobs:
+  validate:
+    name: Replay migrations in disposable local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Start a local database and replay migrations
+        run: supabase db start
+      - name: Verify gold schema
+        run: |
+          psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS gold_tables FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'gold_%';"
+          psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -c "SELECT id FROM public.gold_karats LIMIT 1; SELECT id FROM public.gold_items LIMIT 1; SELECT id FROM public.gold_sales LIMIT 1; SELECT id FROM public.gold_melting_batches LIMIT 1;"
+      - name: Stop disposable database
+        if: always()
+        run: supabase stop --no-backup
+  install:
+    name: Install into explicitly authorized empty test database
+    if: contains(github.event.head_commit.message, '[install-gold-test-db]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Check target and apply pending migrations
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DB_URL" ]]; then echo 'Missing FALCON_GOLD_TEST_DB_URL'; exit 1; fi
+          # A one-time install is permitted only on a blank application schema and no auth users.
+          TABLES=$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';")
+          USERS=$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc 'SELECT count(*) FROM auth.users;')
+          if [[ "$TABLES" != 0 || "$USERS" != 0 ]]; then echo 'Refusing installation: target is not a fresh test database. No reset will be performed.'; exit 1; fi
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS public_tables FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT id FROM public.gold_karats LIMIT 1; SELECT id FROM public.gold_items LIMIT 1; SELECT id FROM public.gold_sales LIMIT 1; SELECT id FROM public.gold_melting_batches LIMIT 1;"
