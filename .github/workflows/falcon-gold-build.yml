@@ -23,8 +23,18 @@ jobs:
           node-version: 20
           cache: npm
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: TypeScript check
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Build application
         run: npm run build
+      - name: Verify preview build and routes
+        env:
+          VITE_SUPABASE_URL: https://example.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: build-test-placeholder
+        run: |
+          npm run build -- --mode pages
+          node scripts/pages-routes.mjs
+          test -f dist/gold/login/index.html
+          test -f dist/404.html
+          grep -q '/falcon-reach/assets/' dist/index.html

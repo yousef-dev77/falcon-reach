@@ -197,7 +197,7 @@ export default function Auth() {
 
     setLoading(true);
     try {
-      const redirectUrl = `${window.location.origin}/`;
+      const redirectUrl = `${window.location.origin}${import.meta.env.BASE_URL}`;
       const normalizedEmail = normalizeEmail(email);
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,

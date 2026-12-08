@@ -1,0 +1,42 @@
+name: Falcon Gold isolated preview
+on:
+  push:
+    branches: [feature/gold-erp]
+permissions:
+  contents: read
+concurrency:
+  group: falcon-gold-pages
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: vars.ENABLE_PAGES_PREVIEW == 'true' && vars.STAGING_SUPABASE_URL != '' && vars.STAGING_SUPABASE_PUBLISHABLE_KEY != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit -p tsconfig.app.json
+      - uses: actions/configure-pages@v5
+      - name: Build isolated test preview
+        env:
+          VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run build -- --mode pages
+      - name: Generate static route entry points
+        run: node scripts/pages-routes.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
