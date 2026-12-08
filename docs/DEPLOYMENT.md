@@ -1,5 +1,16 @@
 # Independent deployment
 
+## Vercel application deployment
+
+1. Import `yousef-dev77/falcon-reach` into Vercel.
+2. Set Framework Preset to Vite, Root Directory to `./`, Build Command to `npm run build`, and Output Directory to `dist`.
+3. Set the Production Branch to `feature/gold-erp` for the current acceptance deployment.
+4. Connect the Vercel Supabase integration to an isolated test Supabase project and enable the variables for Production and Preview. The Vite configuration reads only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` and maps those two public values into the client build.
+5. Never add `SUPABASE_SECRET_KEY`, service-role keys, JWT secrets, or PostgreSQL credentials under a `VITE_` name. Those credentials must remain server-side.
+6. Trigger a new deployment after connecting the integration and setting the branch. Confirm the build completes before testing login.
+
+The Vercel/Supabase integration creates environment variables; it does not apply the SQL migrations, seed reference data, create application users, or validate row-level security. Those database tasks must be completed separately against the isolated test project before real transactions are tested.
+
 ## Test preview on GitHub Pages
 
 GitHub Pages hosts static frontend files, not PostgreSQL, Auth or Edge Functions. The test backend must be provided separately by Supabase. The preview is publicly accessible, so use fictional test data only. Do not use Pages to run the commercial ERP or process real customer payments or identities.
