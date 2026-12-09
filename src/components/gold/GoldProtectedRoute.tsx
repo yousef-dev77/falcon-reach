@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Gem, ShieldX } from "lucide-react";
+import { AlertTriangle, Gem, ShieldX } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -68,9 +68,6 @@ export default function GoldProtectedRoute({ children }: { children: ReactNode }
           <div className="flex flex-wrap justify-center gap-2">
             <Link to="/gold/login" className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-700">
               العودة إلى دخول الذهب
-            </Link>
-            <Link to="/auth" className="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold hover:bg-muted">
-              <ArrowRight size={16} /> Falcon ERP
             </Link>
           </div>
         </div>

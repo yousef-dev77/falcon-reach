@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Gem, LockKeyhole, LogIn, ShieldCheck, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -164,7 +164,6 @@ export default function GoldLogin() {
 
         <div className="gold-login-footer">
           <span>بيئة مستقلة للذهب والمجوهرات</span>
-          <Link to="/auth">العودة إلى Falcon ERP</Link>
         </div>
       </div>
     </div>
