@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { useGoldSetup } from "./GoldSetup";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, BarChart3, CircleDollarSign,
   Gem, Hammer, Package, Plus, Scale, ShoppingCart, Wallet
@@ -26,6 +27,8 @@ function formatMoney(value: string | number | null | undefined) {
 
 export default function GoldDashboard() {
   const { activeBranch, userBranches, isLoading: branchesLoading } = useBranch();
+
+  const setup = useGoldSetup(activeBranch?.id);
 
   const itemsQuery = useQuery({
     queryKey: ["gold-dashboard-items", activeBranch?.id],
@@ -128,6 +131,9 @@ export default function GoldDashboard() {
         </div>
       )}
 
+      {hasBranch && !setup.isLoading && !setup.isError && !setup.data && (
+        <section className="gold-panel p-5 flex flex-wrap gap-3 items-center justify-between"><div><h2 className="font-bold">جهّز محلك لأول مرة</h2><p className="text-sm gold-muted">إنشاء الحسابات والصندوق تلقائياً، دون خبرة محاسبية.</p></div><Link className="gold-primary-button" to="/gold/settings">بدء التهيئة</Link></section>
+      )}
       {hasBranch && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
