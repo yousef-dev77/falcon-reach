@@ -5,7 +5,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'supabase/config.toml'
-      - 'supabase/tests/gold_setup.sql'
+      - 'supabase/tests/**'
       - '.github/workflows/falcon-gold-database.yml'
       - 'docs/GOLD_TEST_DB_INSTALL.md'
 permissions:
@@ -31,6 +31,8 @@ jobs:
           psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -c "SELECT id FROM public.gold_karats LIMIT 1; SELECT id FROM public.gold_items LIMIT 1; SELECT id FROM public.gold_sales LIMIT 1; SELECT id FROM public.gold_melting_batches LIMIT 1;"
       - name: Test shop setup and branch authorization
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_setup.sql
+      - name: Test financial transaction posting and isolation
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_finance.sql
       - name: Stop disposable database
         if: always()
         run: supabase stop --no-backup
@@ -87,3 +89,28 @@ jobs:
           supabase db push --db-url "$DB_URL" --dry-run
           supabase db push --db-url "$DB_URL" --yes
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_shop_settings'),to_regclass('public.gold_account_map');"
+  upgrade_finance:
+    name: Apply validated Gold finance migration to test database
+    if: contains(github.event.head_commit.message, '[upgrade-gold-test-finance]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Verify test installation and apply only pending finance migration
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL"
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.branches WHERE code='GOLD-TEST' AND is_active")" = 1
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT max(version) FROM supabase_migrations.schema_migrations")" = 20261210001100
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_finance_entries'),to_regclass('public.gold_finance_lines');"

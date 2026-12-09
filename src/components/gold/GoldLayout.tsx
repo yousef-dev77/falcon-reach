@@ -47,7 +47,7 @@ const NAV_GROUPS = [
     title: "الإدارة والتقارير",
     items: [
       { title: "العملاء والموردون", path: "/gold/partners", icon: Users },
-      { title: "التقارير والتحليلات", path: "/gold/reports", icon: BarChart3 },
+      { title: "أموالي وأرباحي", path: "/gold/finance", icon: BarChart3 },
       { title: "إعدادات المحل", path: "/gold/settings", icon: Settings },
     ],
   },

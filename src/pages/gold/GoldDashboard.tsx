@@ -134,6 +134,7 @@ export default function GoldDashboard() {
       {hasBranch && !setup.isLoading && !setup.isError && !setup.data && (
         <section className="gold-panel p-5 flex flex-wrap gap-3 items-center justify-between"><div><h2 className="font-bold">جهّز محلك لأول مرة</h2><p className="text-sm gold-muted">إنشاء الحسابات والصندوق تلقائياً، دون خبرة محاسبية.</p></div><Link className="gold-primary-button" to="/gold/settings">بدء التهيئة</Link></section>
       )}
+      {hasBranch && setup.data && <section className="gold-panel p-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">أموالي وأرباحي</h2><p className="text-sm gold-muted">تفعيل الحسابات التلقائية ومتابعة المبيعات والمصروفات المسجلة.</p></div><Link className="gold-primary-button" to="/gold/finance">فتح إدارة الأموال</Link></section>}
       {hasBranch && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
