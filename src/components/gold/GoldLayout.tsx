@@ -59,7 +59,8 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
   const { user } = useAuth();
   const { activeBranch, userBranches, setActiveBranch, isLoading: branchesLoading, clearSession } = useBranch();
   const shop = useGoldSetup(activeBranch?.id);
-  const shopName = shop.data?.shop_name;
+  const shopName = shop.data?.shop_name || activeBranch?.name;
+  const singleBranch = !branchesLoading && userBranches.length === 1 && activeBranch?.id === userBranches[0].id;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "light";
@@ -140,21 +141,25 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
             <Menu size={19} />
           </button>
 
-          <div className="min-w-0">
-            <div className="gold-topbar-title truncate" title={shopName}>{shopName || "نظام الذهب والمجوهرات"}</div>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              {singleBranch && <Building2 size={17} className="gold-accent shrink-0" aria-hidden="true" />}
+              <div className="gold-topbar-title truncate" title={shopName}>{shopName || "نظام الذهب والمجوهرات"}</div>
+            </div>
             <div className="gold-topbar-subtitle">إدارة المخزون والتسعير والمبيعات والحسابات الوزنية</div>
           </div>
 
-          <div className="gold-topbar-actions">
+          <div className="gold-topbar-actions shrink-0">
             {branchesLoading ? (
               <span className="gold-muted text-xs">تحميل الفروع...</span>
-            ) : userBranches.length > 0 ? (
+            ) : singleBranch ? null : userBranches.length > 0 ? (
               <div className="relative flex items-center">
                 <Building2 size={15} className="absolute right-3 gold-accent pointer-events-none" />
                 <select
                   aria-label="الفرع النشط"
                   title={activeBranch?.name}
-                  className="gold-branch-select pr-9"
+                  className="gold-branch-select appearance-none truncate"
+                  style={{ paddingInlineStart: 32, paddingInlineEnd: 28, colorScheme: theme }}
                   value={activeBranch?.id || ""}
                   onChange={(event) => {
                     const selected = userBranches.find((branch) => branch.id === event.target.value);
@@ -163,7 +168,7 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
                 >
                   <option value="" disabled>اختر الفرع</option>
                   {userBranches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>
+                    <option key={branch.id} value={branch.id}>{branch.name}</option>
                   ))}
                 </select>
                 <ChevronDown size={13} className="absolute left-3 gold-muted pointer-events-none" />
