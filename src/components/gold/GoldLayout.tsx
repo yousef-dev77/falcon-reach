@@ -67,12 +67,6 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
   });
 
   useEffect(() => {
-    if (!branchesLoading && !activeBranch && userBranches.length === 1) {
-      setActiveBranch(userBranches[0]);
-    }
-  }, [branchesLoading, activeBranch, userBranches, setActiveBranch]);
-
-  useEffect(() => {
     localStorage.setItem("falcon_gold_theme", theme);
   }, [theme]);
 

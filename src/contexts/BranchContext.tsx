@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -47,9 +47,15 @@ export function BranchProvider({ children }: { children: ReactNode }) {
   const [userBranches, setUserBranches] = useState<Branch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isGlobalAdmin, setIsGlobalAdmin] = useState(false);
+  const [loadedForUser, setLoadedForUser] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const userId = user?.id;
 
   const fetchUserBranches = useCallback(async () => {
-    if (!user) {
+    const request = ++requestId.current;
+    if (!userId) {
+      setLoadedForUser(null);
+      setIsGlobalAdmin(false);
       setUserBranches([]);
       setActiveBranchState(null);
       setActiveFiscalPeriodState(null);
@@ -65,8 +71,9 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       const { data: roleData } = await supabase
         .from('user_roles')
         .select('role, is_global')
-        .eq('user_id', user.id);
+        .eq('user_id', userId);
 
+      if (request !== requestId.current) return;
       const isAdmin = roleData?.some(r => r.role === 'admin' && r.is_global);
       setIsGlobalAdmin(isAdmin || false);
 
@@ -88,7 +95,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
             is_primary,
             branch:branches(id, name, code)
           `)
-          .eq('user_id', user.id);
+          .eq('user_id', userId);
 
         if (error) throw error;
         branches = (data || [])
@@ -101,13 +108,17 @@ export function BranchProvider({ children }: { children: ReactNode }) {
           }));
       }
 
+      if (request !== requestId.current) return;
       setUserBranches(branches);
 
       // Restore branch from session
       const savedBranchId = sessionStorage.getItem(ACTIVE_BRANCH_KEY);
       if (savedBranchId) {
         const saved = branches.find(b => b.id === savedBranchId);
-        if (saved) setActiveBranchState(saved);
+        setActiveBranchState(saved || null);
+        if (!saved) sessionStorage.removeItem(ACTIVE_BRANCH_KEY);
+      } else {
+        setActiveBranchState(null);
       }
 
       // Restore fiscal period from session
@@ -121,18 +132,24 @@ export function BranchProvider({ children }: { children: ReactNode }) {
             .select('id, code, name, start_date, end_date, is_closed')
             .eq('id', saved.id)
             .maybeSingle();
-          if (fresh) setActiveFiscalPeriodState(fresh as FiscalPeriod);
+          if (request === requestId.current && fresh) setActiveFiscalPeriodState(fresh as FiscalPeriod);
         } catch {
           sessionStorage.removeItem(ACTIVE_PERIOD_KEY);
         }
       }
     } catch (error) {
+      if (request !== requestId.current) return;
+      setUserBranches([]);
+      setActiveBranchState(null);
       console.error('Error fetching user branches:', error);
       toast.error('حدث خطأ في تحميل الفروع');
     } finally {
-      setIsLoading(false);
+      if (request === requestId.current) {
+        setLoadedForUser(userId);
+        setIsLoading(false);
+      }
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     fetchUserBranches();
@@ -170,9 +187,9 @@ export function BranchProvider({ children }: { children: ReactNode }) {
   return (
     <BranchContext.Provider
       value={{
-        activeBranch,
-        userBranches,
-        isLoading,
+        activeBranch: loadedForUser === userId ? activeBranch : null,
+        userBranches: loadedForUser === userId ? userBranches : [],
+        isLoading: isLoading || (!!userId && loadedForUser !== userId),
         setActiveBranch,
         refreshBranches,
         hasMultipleBranches: userBranches.length > 1,

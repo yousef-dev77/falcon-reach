@@ -1,8 +1,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Gem, LockKeyhole, LogIn, ShieldCheck, Sparkles } from "lucide-react";
+import { Gem, LogIn, ShieldCheck, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import GoldLoadingScreen from "@/components/gold/GoldLoadingScreen";
 
 export default function GoldLogin() {
   const navigate = useNavigate();
@@ -10,40 +11,11 @@ export default function GoldLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // The protected workspace is the only place that checks Gold authorization.
   useEffect(() => {
-    let alive = true;
-    if (authLoading) return;
-    if (!user) {
-      setChecking(false);
-      return;
-    }
-
-    (async () => {
-      try {
-        const { data, error: accessError } = await (supabase as any).rpc("gold_has_access");
-        if (accessError) throw accessError;
-        if (!alive) return;
-        if (data === true) {
-          navigate("/gold/dashboard", { replace: true });
-        } else {
-          setError("هذا الحساب لا يملك صلاحية الدخول إلى Falcon Gold. اطلب من مدير النظام تفعيل صلاحية الذهب.");
-        }
-      } catch (err: any) {
-        if (alive) {
-          setError("تعذر التحقق من صلاحية نظام الذهب. تأكد من تطبيق ترحيل قاعدة البيانات الخاص بـ Falcon Gold.");
-          console.error("Falcon Gold access check failed:", err);
-        }
-      } finally {
-        if (alive) setChecking(false);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
+    if (!authLoading && user) navigate("/gold/dashboard", { replace: true });
   }, [user, authLoading, navigate]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -59,38 +31,16 @@ export default function GoldLogin() {
       });
       if (signInError) throw signInError;
 
-      const { data, error: accessError } = await (supabase as any).rpc("gold_has_access");
-      if (accessError) throw accessError;
-      if (data !== true) {
-        setError("تم التحقق من الحساب، لكن لا توجد له صلاحية دخول إلى نظام الذهب. اطلب من المدير إضافتك إلى مستخدمي Falcon Gold.");
-        return;
-      }
-      navigate("/gold/dashboard", { replace: true });
+      // Keep the same loading screen until the auth context receives the session.
     } catch (err: any) {
       setError(err?.message === "Invalid login credentials"
         ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
         : (err?.message || "تعذر تسجيل الدخول. حاول مرة أخرى."));
-    } finally {
       setLoading(false);
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    setError(null);
-    setPassword("");
-  };
-
-  if (authLoading || (user && checking)) {
-    return (
-      <div className="gold-login-screen" dir="rtl">
-        <div className="gold-login-loading">
-          <div className="gold-login-spinner" />
-          <p>جارٍ التحقق من صلاحية الدخول...</p>
-        </div>
-      </div>
-    );
-  }
+  if (authLoading || loading || user) return <GoldLoadingScreen />;
 
   return (
     <div className="gold-login-screen" dir="rtl">
@@ -118,18 +68,6 @@ export default function GoldLogin() {
           </div>
         )}
 
-        {user ? (
-          <div className="gold-login-signed-in">
-            <div className="gold-login-user-icon"><LockKeyhole size={22} /></div>
-            <div className="gold-login-signed-text">
-              <strong>أنت مسجل الدخول بالفعل</strong>
-              <span>{user.email}</span>
-            </div>
-            <button type="button" className="gold-login-secondary" onClick={handleSignOut}>
-              استخدام حساب آخر
-            </button>
-          </div>
-        ) : (
           <form onSubmit={handleSubmit} className="gold-login-form">
             <label htmlFor="gold-email">البريد الإلكتروني</label>
             <input
@@ -160,7 +98,6 @@ export default function GoldLogin() {
               {loading ? "جارٍ تسجيل الدخول..." : "الدخول إلى Falcon Gold"}
             </button>
           </form>
-        )}
 
         <div className="gold-login-footer">
           <span>بيئة مستقلة للذهب والمجوهرات</span>
