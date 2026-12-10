@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { DashboardLayout } from "./components/DashboardLayout";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -140,6 +140,14 @@ function DocumentBrand() {
   return null;
 }
 
+// Platform administration has its own authorization and does not need
+// branch/fiscal sessions or the ERP connection polling during sign-in.
+function WorkspaceProviders({children}:{children:ReactNode}) {
+  const {pathname}=useLocation();
+  if(pathname==="/admin"||pathname.startsWith("/admin/"))return <>{children}</>;
+  return <ConnectionProvider><BranchProvider>{children}</BranchProvider></ConnectionProvider>;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -148,8 +156,7 @@ const App = () => (
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <DocumentBrand />
         <AuthProvider>
-          <ConnectionProvider>
-            <BranchProvider>
+          <WorkspaceProviders>
               <Routes>
               <Route path="/auth" element={<Auth />} />
               {/* Falcon Gold has a separate sign-in entry and isolated workspace. */}
@@ -278,8 +285,7 @@ const App = () => (
               
               <Route path="*" element={<NotFound />} />
               </Routes>
-            </BranchProvider>
-          </ConnectionProvider>
+          </WorkspaceProviders>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
