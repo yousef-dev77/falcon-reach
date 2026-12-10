@@ -47,6 +47,8 @@ jobs:
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_platform_admin.sql
       - name: Test subscription lifecycle and activation release gate
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_subscriptions.sql
+      - name: Test independent owner activation and real sales isolation
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_pilot_activation.sql
       - name: Stop disposable database
         if: always()
         run: supabase stop --no-backup
@@ -303,3 +305,28 @@ jobs:
           supabase db push --db-url "$DB_URL" --dry-run
           supabase db push --db-url "$DB_URL" --yes
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('public.gold_platform_manage_subscription(uuid,text,integer)') IS NOT NULL AS subscription_controls_available;"
+  upgrade_pilot_activation:
+    name: Apply validated independent shop activation gate
+    if: contains(github.event.head_commit.message, '[upgrade-gold-pilot-activation]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Apply tested isolation and review eligible staged shops only
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL"
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.gold_tenants WHERE status='legacy'")" = 1
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT max(version) FROM supabase_migrations.schema_migrations")" = 20261210001900
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) FILTER (WHERE status='staged') AS staged_shops,count(*) FILTER (WHERE status='staged' AND activation_reviewed_at IS NOT NULL) AS ready_for_admin_activation,count(*) FILTER (WHERE status='active') AS active_independent_shops FROM public.gold_tenants;"
