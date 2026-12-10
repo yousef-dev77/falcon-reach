@@ -22,7 +22,7 @@ export default function GoldProtectedRoute({ children }: { children: ReactNode }
     if (loading || !userId) return;
     let alive = true;
     setAccess({userId,state:"checking"});
-    (async () => {
+    const verify = async () => {
       try {
         const { data, error } = await (supabase as any).rpc("gold_has_access");
         if (error) throw error;
@@ -31,8 +31,12 @@ export default function GoldProtectedRoute({ children }: { children: ReactNode }
         console.error("Falcon Gold authorization error:", error);
         if (alive) setAccess({userId,state:"error"});
       }
-    })();
-    return () => { alive = false; };
+    };
+    void verify();
+    const timer = window.setInterval(verify, 60000);
+    const focus = () => { if (document.visibilityState === "visible") void verify(); };
+    document.addEventListener("visibilitychange", focus);
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange",focus); };
   }, [userId, loading, attempt]);
 
   useEffect(() => {
@@ -68,7 +72,7 @@ export default function GoldProtectedRoute({ children }: { children: ReactNode }
             <Gem size={22} className="text-[#d7b66f]"/>
             {isError ? "تعذر التحقق من الصلاحيات" : "لا تملك صلاحية الدخول"}
           </h1>
-          <p className="text-sm text-[#c9c3b5] leading-7">{isError ? "تعذر الاتصال بخدمة صلاحيات الذهب. حاول مرة أخرى." : "حسابك غير مضاف إلى مستخدمي نظام الذهب. اطلب من مدير النظام منحك الصلاحية المناسبة."}</p>
+          <p className="text-sm text-[#c9c3b5] leading-7">{isError ? "تعذر الاتصال بخدمة صلاحيات الذهب. حاول مرة أخرى." : "حسابك غير مفعل أو انتهى اشتراك المحل أو تم إيقافه. تواصل مع إدارة البرنامج."}</p>
           {signOutError && <p role="alert" className="gold-login-error">{signOutError}</p>}
           {isError && <button type="button" className="gold-login-submit" onClick={()=>setAttempt(n=>n+1)}>إعادة المحاولة</button>}
           <button type="button" className="gold-login-secondary" onClick={signOut}>استخدام حساب آخر</button>
