@@ -13,6 +13,8 @@ import GoldWorkshops from "./GoldWorkshops";
 import GoldMelting from "./GoldMelting";
 import GoldSetup from "./GoldSetup";
 import GoldFinance from "./GoldFinance";
+import GoldStaff from "./GoldStaff";
+import { useGoldNavigation } from "@/components/gold/useGoldNavigation";
 
 const PAGES: Record<string, { title: string; description: string }> = {
   "/gold/inventory": {
@@ -71,8 +73,12 @@ const PAGES: Record<string, { title: string; description: string }> = {
 
 export default function GoldWorkspace() {
   const location = useLocation();
+  const {canView,isLoading,isError,hasBranch,refetch}=useGoldNavigation();
   const path = location.pathname.replace(/\/+$/, "") || "/gold";
 
+  if (hasBranch && isLoading) return <div className="gold-panel p-5">جارٍ تحميل صلاحيات الشاشة...</div>;
+  if (hasBranch && isError) return <div className="gold-panel p-5 space-y-3">تعذر تحميل الصلاحيات <button className="gold-secondary-button" onClick={()=>refetch()}>إعادة المحاولة</button></div>;
+  if (hasBranch && !canView(path)) return <div className="gold-panel p-5">هذه الشاشة غير متاحة لدورك الوظيفي.</div>;
   if (path === "/gold") return <Navigate to="/gold/dashboard" replace />;
   if (path === "/gold/dashboard") return <GoldDashboard />;
   if (path === "/gold/inventory") return <GoldInventory />;
@@ -85,6 +91,7 @@ export default function GoldWorkspace() {
   if (path === "/gold/partners") return <GoldPartners />;
   if (path === "/gold/workshops") return <GoldWorkshops />;
   if (path === "/gold/melting") return <GoldMelting />;
+  if (path === "/gold/users") return <GoldStaff />;
   if (path === "/gold/settings") return <GoldSetup />;
   if (path === "/gold/finance" || path === "/gold/reports") return <GoldFinance />;
 

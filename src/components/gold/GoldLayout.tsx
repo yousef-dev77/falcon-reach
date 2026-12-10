@@ -11,6 +11,7 @@ import { useBranch } from "@/contexts/BranchContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useGoldSetup } from "@/pages/gold/GoldSetup";
 import "./gold-theme.css";
+import { useGoldNavigation } from "./useGoldNavigation";
 
 interface GoldLayoutProps {
   children: ReactNode;
@@ -50,12 +51,14 @@ const NAV_GROUPS = [
       { title: "العملاء والموردون", path: "/gold/partners", icon: Users },
       { title: "أموالي وأرباحي", path: "/gold/finance", icon: BarChart3 },
       { title: "إعدادات المحل", path: "/gold/settings", icon: Settings },
+      { title: "إدارة المستخدمين", path: "/gold/users", icon: Users },
     ],
   },
 ];
 
 export default function GoldLayout({ children }: GoldLayoutProps) {
   const navigate = useNavigate();
+  const {canView}=useGoldNavigation();
   const { user } = useAuth();
   const { activeBranch, userBranches, setActiveBranch, isLoading: branchesLoading, clearSession } = useBranch();
   const shop = useGoldSetup(activeBranch?.id);
@@ -106,10 +109,10 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
         </div>
 
         <nav className="gold-nav" aria-label="القائمة الرئيسية لنظام الذهب">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.filter(group=>group.items.some(item=>canView(item.path))).map((group) => (
             <div className="gold-nav-group" key={group.title}>
               <div className="gold-nav-heading">{group.title}</div>
-              {group.items.map((item) => (
+              {group.items.filter(item=>canView(item.path)).map((item) => (
                 <NavLink
                   key={item.path}
                   to={item.path}
