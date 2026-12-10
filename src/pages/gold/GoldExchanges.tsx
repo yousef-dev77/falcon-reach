@@ -71,7 +71,7 @@ export default function GoldExchanges() {
   const [formError, setFormError] = useState("");
 
   const customersQuery = useQuery({
-    queryKey: ["gold-exchange-customers"],
+    queryKey: ["gold-exchange-customers", activeBranch?.id],
     enabled: !!activeBranch?.id,
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("customers")

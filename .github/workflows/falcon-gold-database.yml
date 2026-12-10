@@ -37,6 +37,10 @@ jobs:
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_tenants.sql
       - name: Test tenant branch boundary and shared table guards
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_tenant_boundary.sql
+      - name: Test legacy table denial and Gold role isolation
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_legacy_guard.sql
+      - name: Audit remaining legacy API surface (metadata only)
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_api_audit.sql
       - name: Stop disposable database
         if: always()
         run: supabase stop --no-backup
@@ -193,3 +197,28 @@ jobs:
           supabase db push --db-url "$DB_URL" --dry-run
           supabase db push --db-url "$DB_URL" --yes
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_customer_tenants') AS customer_scope;"
+  upgrade_legacy_guard:
+    name: Apply validated legacy table access guards
+    if: contains(github.event.head_commit.message, '[upgrade-gold-legacy-guard]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Apply tested access guard without enrolling new accounts
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL"
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.gold_tenants WHERE status='legacy'")" = 1
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT max(version) FROM supabase_migrations.schema_migrations")" = 20261210001500
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS guarded_legacy_tables FROM pg_policy WHERE polname='gold_registered_legacy_deny';"

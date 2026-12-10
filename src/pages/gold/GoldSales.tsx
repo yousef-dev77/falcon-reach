@@ -90,7 +90,7 @@ export default function GoldSales() {
   const [returnError, setReturnError] = useState("");
 
   const customersQuery = useQuery({
-    queryKey: ["gold-sales-customers"],
+    queryKey: ["gold-sales-customers", activeBranch?.id],
     enabled: !!activeBranch?.id,
     queryFn: async () => {
       const { data, error } = await (supabase as any).from("customers")
