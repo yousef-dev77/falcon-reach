@@ -1,7 +1,7 @@
 name: Falcon Gold database installation
 on:
   push:
-    branches: [feature/gold-erp]
+    branches: [feature/gold-erp, feature/gold-staff]
     paths:
       - 'supabase/migrations/**'
       - 'supabase/config.toml'
@@ -49,12 +49,14 @@ jobs:
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_subscriptions.sql
       - name: Test independent owner activation and real sales isolation
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_pilot_activation.sql
+      - name: Test staff membership authorization and isolation
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_staff.sql
       - name: Stop disposable database
         if: always()
         run: supabase stop --no-backup
   install:
     name: Install into explicitly authorized empty test database
-    if: contains(github.event.head_commit.message, '[install-gold-test-db]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[install-gold-test-db]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -82,7 +84,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT id FROM public.gold_karats LIMIT 1; SELECT id FROM public.gold_items LIMIT 1; SELECT id FROM public.gold_sales LIMIT 1; SELECT id FROM public.gold_melting_batches LIMIT 1;"
   upgrade_setup:
     name: Apply validated Gold shop setup migration to test database
-    if: contains(github.event.head_commit.message, '[upgrade-gold-test-setup]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-test-setup]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -107,7 +109,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_shop_settings'),to_regclass('public.gold_account_map');"
   upgrade_finance:
     name: Apply validated Gold finance migration to test database
-    if: contains(github.event.head_commit.message, '[upgrade-gold-test-finance]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-test-finance]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -132,7 +134,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_finance_entries'),to_regclass('public.gold_finance_lines');"
   upgrade_shop_identity:
     name: Apply validated Gold shop identity fix to test database
-    if: contains(github.event.head_commit.message, '[upgrade-gold-shop-identity]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-shop-identity]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -157,7 +159,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS configured_test_branches, count(*) FILTER (WHERE b.name=s.shop_name) AS synchronized_test_branches, count(*) FILTER (WHERE b.name='فرع الذهب التجريبي' AND b.name<>s.shop_name) AS stale_placeholder_names FROM public.branches b JOIN public.gold_shop_settings s ON s.branch_id=b.id WHERE b.code='GOLD-TEST';"
   upgrade_tenant_registry:
     name: Apply validated tenant registry foundation
-    if: contains(github.event.head_commit.message, '[upgrade-gold-tenant-registry]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-tenant-registry]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -182,7 +184,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS registered_existing_shops FROM public.gold_tenants;"
   upgrade_tenant_boundary:
     name: Apply validated shared table isolation foundation
-    if: contains(github.event.head_commit.message, '[upgrade-gold-tenant-boundary]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-tenant-boundary]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -207,7 +209,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_customer_tenants') AS customer_scope;"
   upgrade_legacy_guard:
     name: Apply validated legacy table access guards
-    if: contains(github.event.head_commit.message, '[upgrade-gold-legacy-guard]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-legacy-guard]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -232,7 +234,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS guarded_legacy_tables FROM pg_policy WHERE polname='gold_registered_legacy_deny';"
   upgrade_admin_staging:
     name: Apply validated Gold administrator staging foundation
-    if: contains(github.event.head_commit.message, '[upgrade-gold-admin-staging]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-admin-staging]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -257,7 +259,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('public.gold_stage_independent_shop(uuid,text)') IS NOT NULL AS staging_available;"
   upgrade_platform_admin:
     name: Apply validated platform administrator foundation
-    if: contains(github.event.head_commit.message, '[upgrade-gold-platform-admin]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-platform-admin]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -282,7 +284,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS authorized_platform_operators FROM public.gold_platform_admins WHERE is_active;"
   upgrade_subscriptions:
     name: Apply validated subscription controls
-    if: contains(github.event.head_commit.message, '[upgrade-gold-subscriptions]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-subscriptions]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -307,7 +309,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('public.gold_platform_manage_subscription(uuid,text,integer)') IS NOT NULL AS subscription_controls_available;"
   upgrade_pilot_activation:
     name: Apply validated independent shop activation gate
-    if: contains(github.event.head_commit.message, '[upgrade-gold-pilot-activation]')
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-pilot-activation]')
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
