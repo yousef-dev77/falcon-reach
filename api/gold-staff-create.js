@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 
 export default async function handler(req,res) {
  res.setHeader("Cache-Control","no-store");
@@ -22,10 +23,12 @@ export default async function handler(req,res) {
   const {data:branches,error:permissionError}=await caller.rpc("gold_staff_branches",{_tenant:tenant});
   if(permissionError||!Array.isArray(branches)||!branches.some(b=>b.id===branch))return res.status(403).json({error:"الفرع غير متاح لإدارة المستخدمين"});
   const admin=createClient(url,secret,opts);
-  const {data,error}=await admin.auth.admin.createUser({email:email.trim().toLowerCase(),password,email_confirm:true,user_metadata:{full_name:name.trim()}});
+  const {data,error}=await admin.auth.admin.createUser({email:email.trim().toLowerCase(),password:randomBytes(36).toString("base64url"),email_confirm:true,user_metadata:{full_name:name.trim()}});
   if(error||!data.user)return res.status(409).json({error:"تعذر إنشاء الحساب الجديد. تحقق من عدم استخدام البريد مسبقاً"});
   const {error:enrollError}=await admin.rpc("gold_staff_enroll",{_actor:identity.user.id,_tenant:tenant,_user:data.user.id,_branch:branch,_role:role});
   if(enrollError)return res.status(409).json({error:"تعذر ربط الحساب الجديد. لم يُمنح وصول تشغيلي عبر هذا الطلب؛ راجع الإدارة قبل إعادة المحاولة"});
+  const {error:passwordError}=await admin.auth.admin.updateUserById(data.user.id,{password});
+  if(passwordError)return res.status(409).json({error:"تم ربط الموظف بحالة موقوفة، لكن تعذر تعيين كلمة المرور. غيّر كلمة مروره من قائمة المستخدمين قبل التفعيل."});
   return res.status(201).json({status:"inactive"});
  }catch{return res.status(503).json({error:"تعذر إكمال إنشاء المستخدم. تحقق من سجل المستخدمين قبل إعادة المحاولة"})}
 }
