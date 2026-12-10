@@ -90,6 +90,34 @@ BEGIN
 END;
 $$;
 
+
+-- Scope document lookups before checking document state or creator. Missing and
+-- inaccessible IDs deliberately produce the same error.
+DO $
+DECLARE r record; ddl text; replacement text;
+BEGIN
+ FOR r IN SELECT p.oid,v.rowvar
+ FROM (VALUES
+ ('gold_approve_stock_transfer','_transfer'),('gold_cancel_stock_transfer','_transfer'),
+ ('gold_approve_stock_adjustment','_adjustment'),('gold_cancel_stock_adjustment','_adjustment'),
+ ('gold_confirm_sale','_sale'),('gold_cancel_sale','_sale'),('gold_create_sale_return','_sale'),
+ ('gold_confirm_sale_return','_return'),('gold_cancel_sale_return','_return'),
+ ('gold_confirm_scrap_purchase','_purchase'),('gold_cancel_scrap_purchase','_purchase'),
+ ('gold_confirm_exchange','_exchange'),('gold_cancel_exchange','_exchange'),
+ ('gold_confirm_partner_ledger_adjustment','_adjustment'),('gold_cancel_partner_ledger_adjustment','_adjustment'),
+ ('gold_send_workshop_order','_order'),('gold_cancel_workshop_order','_order'),('gold_return_workshop_items','_order')
+ ) v(name,rowvar) JOIN pg_proc p ON p.proname=v.name AND p.pronamespace='public'::regnamespace
+ LOOP
+  ddl:=pg_get_functiondef(r.oid);
+  replacement:=regexp_replace(ddl,
+    'IF NOT FOUND THEN[[:space:]]+RAISE EXCEPTION [^;]+;[[:space:]]+END IF;',
+    format('IF NOT FOUND OR NOT public.gold_has_access(%s.branch_id) THEN RAISE EXCEPTION %L USING ERRCODE = %L; END IF;',r.rowvar,'المستند غير متاح لهذا الحساب','42501'));
+  IF replacement=ddl THEN RAISE EXCEPTION 'Missing document scope: %',r.oid::regprocedure; END IF;
+  EXECUTE replacement;
+ END LOOP;
+END;
+$;
+
 -- Stock transfers must stay inside a business even if a service administrator
 -- later assigns a person to more than one tenant.
 CREATE FUNCTION public.gold_check_transfer_tenant() RETURNS trigger
