@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ShieldCheck, Store, Users, UserPlus, LogOut, RefreshCw, Loader2 } from "lucide-react";
@@ -8,6 +8,26 @@ import GoldLoadingScreen from "@/components/gold/GoldLoadingScreen";
 import "@/components/gold/gold-theme.css";
 
 type Shop={id:string;name:string;status:string;created_at:string;branch_count:number;owner_count:number;owner_email:string|null;subscription_expires_at:string|null;subscription_paused:boolean;activation_reviewed:boolean;effective_status:string};
+const AUTH_WAIT_MS=15000;
+async function checkPlatformAccess(token:string,signal:AbortSignal):Promise<boolean>{
+ const controller=new AbortController();
+ const abort=()=>controller.abort();
+ signal.addEventListener("abort",abort,{once:true});
+ if(signal.aborted)abort();
+ const timer=window.setTimeout(abort,AUTH_WAIT_MS);
+ try{
+  // Use the already resolved Auth session for this read-only RPC. Do not
+  // acquire another Auth session lock while bootstrapping the admin page.
+  const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL.replace(/\/$/,"")}/rest/v1/rpc/gold_is_platform_admin`,{
+   method:"POST",headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},
+   body:"{}",cache:"no-store",signal:controller.signal
+  });
+  if(!response.ok)throw new Error("Platform authorization HTTP "+response.status);
+  const result=await response.json();
+  if(typeof result!=="boolean")throw new Error("Invalid platform authorization response");
+  return result;
+ }finally{window.clearTimeout(timer);signal.removeEventListener("abort",abort);}
+}
 const statuses:Record<string,string>={legacy:"المحل الحالي",active:"نشط",staged:"بانتظار التفعيل",suspended:"موقوف",expired:"منتهي الاشتراك"};
 export default function GoldPlatformAdmin(){
  const {user,session,loading}=useAuth(), nav=useNavigate(),loc=useLocation(),qc=useQueryClient();
@@ -16,9 +36,14 @@ export default function GoldPlatformAdmin(){
  const [notice,setNotice]=useState("");
  const [days,setDays]=useState<Record<string,string>>({});
  const [confirm,setConfirm]=useState<{shop:Shop;action:string}|null>(null);
- const access=useQuery({queryKey:["gold-platform-admin",user?.id],enabled:!!user?.id,staleTime:0,retry:false,queryFn:async()=>{
-  const {data,error}=await (supabase as any).rpc("gold_is_platform_admin");if(error)throw error;return data===true;
- }});
+ const [busyTimedOut,setBusyTimedOut]=useState(false);
+ useEffect(()=>{
+  setBusyTimedOut(false);
+  if(!busy)return;
+  const timer=window.setTimeout(()=>setBusyTimedOut(true),AUTH_WAIT_MS);
+  return ()=>window.clearTimeout(timer);
+ },[busy]);
+ const access=useQuery({queryKey:["gold-platform-admin",user?.id],enabled:!!user?.id&&!!session?.access_token,staleTime:0,retry:false,networkMode:"always",queryFn:({signal})=>checkPlatformAccess(session!.access_token,signal)});
  const provisioning=useQuery({queryKey:["gold-platform-provisioning",user?.id],enabled:access.data===true&&!!session?.access_token,retry:false,queryFn:async()=>{
   const response=await fetch("/api/gold-platform-create-shop",{headers:{Authorization:"Bearer "+session!.access_token},cache:"no-store"});
   const result=await response.json().catch(()=>({ready:false,error:"خدمة إنشاء الحسابات غير متاحة."}));
@@ -44,12 +69,13 @@ export default function GoldPlatformAdmin(){
  },onSuccess:()=>{setNotice("تم تجهيز محل مستقل. حدد مدة الاشتراك ثم فعّل الدخول من بطاقة المحل.");setShopName("");setOwnerEmail("");setOwnerPassword("");qc.invalidateQueries({queryKey:["gold-platform-shops"]});},onError:(e:any)=>{setOwnerPassword("");setNotice(e?.message||"تعذر تجهيز المحل.");}});
  async function login(e:FormEvent){e.preventDefault();setBusy(true);setError("");try{const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error)throw error;setPassword("");}catch{setError("تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.");}finally{setBusy(false);}}
  async function logout(){setBusy(true);setError("");try{const {error}=await supabase.auth.signOut();if(error)throw error;nav("/admin/login",{replace:true});}catch{setError("تعذر تسجيل الخروج.");}finally{setBusy(false);}}
+ if(busy&&busyTimedOut)return <div className="gold-login-screen" dir="rtl"><div className="gold-login-card space-y-4"><h1 className="text-xl font-bold">استغرق الاتصال وقتاً أطول من المتوقع</h1><p className="text-sm gold-muted">لم تكتمل عملية المصادقة. أعد تحميل الصفحة للتحقق من الجلسة دون تكرار الطلب.</p><button className="gold-login-submit" onClick={()=>window.location.reload()}>إعادة تحميل الصفحة</button></div></div>;
  if(loading||busy||(user&&access.isLoading))return <GoldLoadingScreen/>;
  if(!user){if(loc.pathname!=="/admin/login")return <Navigate to="/admin/login" replace/>;return <div className="gold-login-screen" dir="rtl"><div className="gold-login-card">
  <div className="gold-login-brand"><div className="gold-login-mark"><ShieldCheck size={29}/></div><div><div className="gold-login-name">FALCON <span>ADMIN</span></div><div className="gold-login-subtitle">إدارة منصة الذهب</div></div></div>
  <div className="gold-login-heading"><h1>دخول مالك البرنامج</h1><p>هذه الصفحة للإدارة المركزية فقط.</p></div>
  <form className="gold-login-form" onSubmit={login}><label htmlFor="admin-email">البريد الإلكتروني</label><input id="admin-email" type="email" dir="ltr" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/><label htmlFor="admin-password">كلمة المرور</label><input id="admin-password" type="password" dir="ltr" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/>{error&&<p className="gold-login-error" role="alert">{error}</p>}<button className="gold-login-submit">دخول لوحة الإدارة</button></form></div></div>}
- if(access.data!==true)return <div className="gold-login-screen" dir="rtl"><div className="gold-login-card space-y-4"><ShieldCheck size={30} className="text-[#d7b66f]"/><h1 className="text-xl font-bold">{access.isError?"تعذر التحقق من الصلاحية":"هذا الحساب ليس مديراً للمنصة"}</h1><p className="text-sm text-[#aaa69b]">استخدم حساب مالك البرنامج المصرح له.</p>{error&&<p role="alert">{error}</p>}{access.isError&&<button className="gold-login-submit" onClick={()=>access.refetch()}>إعادة المحاولة</button>}<button className="gold-login-secondary" onClick={logout}>استخدام حساب آخر</button></div></div>;
+ if(access.data!==true)return <div className="gold-login-screen" dir="rtl"><div className="gold-login-card space-y-4"><ShieldCheck size={30} className="text-[#d7b66f]"/><h1 className="text-xl font-bold">{access.isError?"تعذر التحقق من الصلاحية":"هذا الحساب ليس مديراً للمنصة"}</h1><p className="text-sm text-[#aaa69b]">{access.isError?"تعذر الاتصال بخدمة التحقق. تحقق من اتصال الإنترنت ثم أعد المحاولة.":"استخدم حساب مالك البرنامج المصرح له."}</p>{error&&<p role="alert">{error}</p>}{access.isError&&<button className="gold-login-submit" onClick={()=>access.refetch()}>إعادة المحاولة</button>}{access.isError&&<button className="gold-login-secondary" onClick={()=>window.location.reload()}>إعادة تحميل الصفحة</button>}<button className="gold-login-secondary" onClick={logout}>استخدام حساب آخر</button></div></div>;
  if(loc.pathname==="/admin/login"||loc.pathname==="/admin")return <Navigate to="/admin/shops" replace/>;
  const rows=shops.data||[];
  return <div className="gold-shell min-h-screen" data-gold-theme="dark" dir="rtl"><header className="border-b px-5 py-4 flex items-center justify-between gap-3" style={{borderColor:"var(--gold-border)"}}><div className="flex items-center gap-3"><div className="gold-brand-mark"><ShieldCheck size={24}/></div><div><div className="gold-brand-name">FALCON <span>ADMIN</span></div><div className="gold-muted text-xs">مالك البرنامج</div></div></div><button className="gold-secondary-button" onClick={logout}><LogOut size={16}/> خروج</button></header><main className="max-w-6xl mx-auto p-4 sm:p-7 space-y-5">
