@@ -27,9 +27,18 @@ export default function GoldStaff({initialTenant}:{initialTenant?:string}){
   const response=await fetch("/api/gold-staff-create",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({tenant,branch,role,name:name.trim(),email:email.trim(),password}),signal:AbortSignal.timeout(25000)});
   const result=await response.json().catch(()=>({error:"خدمة إنشاء المستخدمين غير متاحة"}));
   if(!response.ok)throw new Error(result.error||"تعذر الإنشاء");
- },onSuccess:()=>{setName("");setEmail("");setPassword("");setNotice("تم إنشاء الموظف دون وصول. فعّل حسابه بعد مراجعة الدور.");qc.invalidateQueries({queryKey:["gold-staff-list"]});},onError:(e:Error)=>{setPassword("");setNotice(e.message);qc.invalidateQueries({queryKey:["gold-staff-list"]});}});
- const manage=useMutation({mutationFn:({target,action,nextRole}:{target:string;action:string;nextRole?:string})=>rpc("gold_staff_manage",{_tenant:tenant,_user:target,_action:action,_role:nextRole??null}),onSuccess:()=>{setNotice("تم تحديث المستخدم");qc.invalidateQueries({queryKey:["gold-staff-list"]});},onError:(e:Error)=>setNotice(e.message)});
- const busy=create.isPending||manage.isPending;
+ },onSuccess:()=>{setName("");setEmail("");setPassword("");setNotice("تم إنشاء الموظف دون وصول. فعّل حسابه بعد مراجعة الدور.");qc.invalidateQueries({queryKey:["gold-staff-list"]});qc.invalidateQueries({queryKey:["gold-staff-events"]});},onError:(e:Error)=>{setPassword("");setNotice(e.message);qc.invalidateQueries({queryKey:["gold-staff-list"]});}});
+ const manage=useMutation({mutationFn:({target,action,nextRole}:{target:string;action:string;nextRole?:string})=>rpc("gold_staff_manage",{_tenant:tenant,_user:target,_action:action,_role:nextRole??null}),onSuccess:()=>{setNotice("تم تحديث المستخدم");qc.invalidateQueries({queryKey:["gold-staff-list"]});qc.invalidateQueries({queryKey:["gold-staff-events"]});},onError:(e:Error)=>setNotice(e.message)});
+ const [resetTarget,setResetTarget]=useState<Staff|null>(null),[resetPassword,setResetPassword]=useState("");
+ const events=useQuery({queryKey:["gold-staff-events",user?.id,tenant],enabled:!!tenant,retry:false,queryFn:()=>rpc<{action:string;target_email:string;actor_email:string;created_at:string}[]>("gold_staff_events_list",{_tenant:tenant})});
+ const reset=useMutation({mutationFn:async()=>{
+  if(!session?.access_token||!resetTarget||!tenant)throw new Error("أعد تسجيل الدخول");
+  const response=await fetch("/api/gold-staff-reset",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({tenant,user:resetTarget.user_id,password:resetPassword}),signal:AbortSignal.timeout(25000)});
+  const data=await response.json().catch(()=>({error:"خدمة تغيير كلمة المرور غير متاحة"}));
+  if(!response.ok)throw new Error(data.error||"تعذر تغيير كلمة المرور");
+ },onSuccess:()=>{setResetTarget(null);setResetPassword("");setNotice("تم تغيير كلمة المرور. أعد تفعيل الموظف عند جاهزيته.");qc.invalidateQueries({queryKey:["gold-staff-events"]});},onError:(e:Error)=>{setResetPassword("");setNotice(e.message);qc.invalidateQueries({queryKey:["gold-staff-events"]});}});
+ useEffect(()=>{setResetTarget(null);setResetPassword("");},[tenant]);
+ const busy=create.isPending||manage.isPending||reset.isPending;
  function submit(e:FormEvent){e.preventDefault();if(!busy){setNotice("");create.mutate();}}
  return <section className="gold-panel p-4 sm:p-5 space-y-4">
   <h2 className="font-bold flex items-center gap-2"><Users size={20} className="gold-accent"/> إدارة مستخدمي المحل</h2>
@@ -41,8 +50,14 @@ export default function GoldStaff({initialTenant}:{initialTenant?:string}){
     <div className="flex flex-wrap justify-between gap-2"><strong>{s.full_name||s.email}</strong><span className={s.is_active?"text-emerald-500":"gold-muted"}>{s.is_active?"نشط":"غير نشط"}</span></div>
     <div className="text-xs gold-muted break-all" dir="ltr">{s.email}</div><div className="text-sm gold-muted">{roles[s.access_role||""]||s.member_role} · {s.branch_name}</div>
     {s.member_role!=="owner"&&s.user_id!==user?.id&&<div className="flex flex-wrap gap-2"><button className="gold-secondary-button" disabled={busy||(!s.is_active&&!["manager","accountant"].includes(s.access_role||""))} onClick={()=>{if(window.confirm(s.is_active?"إيقاف دخول الموظف؟":"تفعيل دخول الموظف؟"))manage.mutate({target:s.user_id,action:s.is_active?"disable":"enable"});}}>{s.is_active?"إيقاف":"تفعيل"}</button>
-    <select aria-label="تغيير دور الموظف" className="gold-form-input !w-auto" value={s.access_role||""} disabled={busy} onChange={e=>{if(window.confirm("تغيير صلاحيات الموظف؟"))manage.mutate({target:s.user_id,action:"change_role",nextRole:e.target.value});}}>{!["manager","accountant"].includes(s.access_role||"")&&<option value={s.access_role||""} disabled>{roles[s.access_role||""]||"دور آخر"}</option>}<option value="manager">مدير المحل</option><option value="accountant">محاسب</option></select></div>}
+    <select aria-label="تغيير دور الموظف" className="gold-form-input !w-auto" value={s.access_role||""} disabled={busy} onChange={e=>{if(window.confirm("تغيير صلاحيات الموظف؟"))manage.mutate({target:s.user_id,action:"change_role",nextRole:e.target.value});}}>{!["manager","accountant"].includes(s.access_role||"")&&<option value={s.access_role||""} disabled>{roles[s.access_role||""]||"دور آخر"}</option>}<option value="manager">مدير المحل</option><option value="accountant">محاسب</option></select>{!s.is_active&&<button type="button" className="gold-secondary-button" disabled={busy} onClick={()=>{setResetTarget(s);setResetPassword("");}}>تغيير كلمة المرور</button>}</div>}
    </div>)}</div>}
+   {resetTarget&&<form className="border rounded-lg p-3 space-y-3" onSubmit={e=>{e.preventDefault();if(!busy)reset.mutate();}} style={{borderColor:"var(--gold-border)"}}>
+    <h3 className="font-bold">تغيير كلمة مرور {resetTarget.full_name||resetTarget.email}</h3>
+    <p className="text-xs gold-muted">يبقى الحساب موقوفاً حتى تعيد تفعيله. لا تشارك كلمة المرور إلا مع الموظف المعني.</p>
+    <label className="gold-field">كلمة المرور الجديدة<input type="password" autoComplete="new-password" className="gold-form-input" value={resetPassword} required minLength={12} maxLength={128} disabled={busy} onChange={e=>setResetPassword(e.target.value)}/></label>
+    <div className="flex gap-2"><button className="gold-primary-button" disabled={busy}>حفظ كلمة المرور</button><button type="button" className="gold-secondary-button" disabled={busy} onClick={()=>{setResetTarget(null);setResetPassword("");}}>إلغاء</button></div>
+   </form>}
    <form className="space-y-3 border-t pt-4" style={{borderColor:"var(--gold-border)"}} onSubmit={submit}>
     <h3 className="font-bold flex items-center gap-2"><UserPlus size={18}/> إضافة موظف</h3>
     <p className="text-xs gold-muted">المدير والمحاسب يملكان صلاحيات قراءة تشغيلية واسعة تشمل التكاليف. الأدوار المحدودة غير متاحة حتى اكتمال حماية البيانات المالية.</p>
@@ -55,6 +70,7 @@ export default function GoldStaff({initialTenant}:{initialTenant?:string}){
     <button className="gold-primary-button" disabled={busy||!branch||staff.isError}>{create.isPending?"جارٍ الإنشاء...":"إنشاء حساب الموظف"}</button>
    </form>
    {notice&&<p role="status" className="gold-accent text-sm">{notice}</p>}
+   <details className="border-t pt-3" style={{borderColor:"var(--gold-border)"}}><summary className="font-bold cursor-pointer">سجل إدارة المستخدمين</summary><div className="space-y-2 mt-3">{events.isError?<p className="gold-muted">تعذر تحميل السجل</p>:(events.data||[]).map((e,i)=><div key={i} className="border-b py-2 text-xs break-all" style={{borderColor:"var(--gold-border)"}}><strong>{({create:"إنشاء",enable:"تفعيل",disable:"إيقاف",change_role:"تغيير الدور",password_reset_requested:"طلب تغيير كلمة المرور"} as Record<string,string>)[e.action]||e.action}</strong> · {e.target_email}<div className="gold-muted">{e.actor_email} · {new Date(e.created_at).toLocaleString("ar-YE")}</div></div>)}</div></details>
   </>}
   </>}
  </section>;
