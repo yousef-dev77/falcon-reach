@@ -19,6 +19,7 @@ import NotFound from "./pages/NotFound";
 import SessionSelector from "./pages/SessionSelector";
 import AppLauncher from "./pages/AppLauncher";
 import GoldLogin from "./pages/gold/GoldLogin";
+import GoldPlatformAdmin from "./pages/gold/GoldPlatformAdmin";
 import GoldProtectedRoute from "./components/gold/GoldProtectedRoute";
 import GoldLayout from "./components/gold/GoldLayout";
 import GoldWorkspace from "./pages/gold/GoldWorkspace";
@@ -132,7 +133,7 @@ function DocumentBrand() {
   const { pathname } = useLocation();
   useEffect(() => {
     const gold = pathname === "/gold" || pathname.startsWith("/gold/");
-    document.title = gold
+    document.title = pathname === "/admin" || pathname.startsWith("/admin/") ? "Falcon Gold Admin | إدارة المحلات" : gold
       ? "Falcon Gold | نظام إدارة الذهب والمجوهرات"
       : "Falcon ERP | نظام إدارة متكامل";
   }, [pathname]);
@@ -153,6 +154,7 @@ const App = () => (
               <Route path="/auth" element={<Auth />} />
               {/* Falcon Gold has a separate sign-in entry and isolated workspace. */}
               <Route path="/gold/login" element={<GoldLogin />} />
+              <Route path="/admin/*" element={<GoldPlatformAdmin />} />
               <Route
                 path="/gold/*"
                 element={
