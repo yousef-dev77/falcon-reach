@@ -5,7 +5,7 @@ CREATE TABLE public.gold_staff_events (
  tenant_id uuid NOT NULL REFERENCES public.gold_tenants(id),
  actor_id uuid NOT NULL REFERENCES auth.users(id),
  target_id uuid NOT NULL REFERENCES auth.users(id),
- action text NOT NULL CHECK(action IN ('create','enable','disable','change_role')),
+ action text NOT NULL CHECK(action IN ('create','enable','disable','change_role','password_reset_requested')),
  detail jsonb NOT NULL DEFAULT '{}'::jsonb,
  created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -117,4 +117,35 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.gold_staff_manage(uuid,uuid,text,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.gold_staff_manage(uuid,uuid,text,text) TO authenticated;
+NOTIFY pgrst, 'reload schema';
+
+-- Password reset is only for an already disabled employee; owner accounts are never eligible.
+CREATE FUNCTION public.gold_staff_reset_authorize(_actor uuid,_tenant uuid,_user uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $staff_reset$
+BEGIN
+ PERFORM 1 FROM public.gold_tenants WHERE id=_tenant FOR UPDATE;
+ IF NOT public.gold_staff_can_manage(_actor,_tenant) OR _actor=_user
+ OR NOT EXISTS(SELECT 1 FROM public.gold_tenant_members m WHERE m.tenant_id=_tenant AND m.user_id=_user AND m.member_role='member' AND NOT m.is_active)
+ OR EXISTS(SELECT 1 FROM public.gold_tenant_members WHERE user_id=_user AND tenant_id<>_tenant)
+ OR EXISTS(SELECT 1 FROM public.gold_platform_admins WHERE user_id=_user)
+ OR EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_user AND role<>'user')
+ OR EXISTS(SELECT 1 FROM public.gold_user_access WHERE user_id=_user AND (is_active OR access_role='owner'))
+ OR (SELECT count(*) FROM public.gold_user_access WHERE user_id=_user)<>1
+ THEN RAISE EXCEPTION 'أوقف حساب الموظف أولاً وتحقق من صلاحيته' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.gold_staff_events(tenant_id,actor_id,target_id,action) VALUES(_tenant,_actor,_user,'password_reset_requested');
+END;
+$staff_reset$;
+REVOKE ALL ON FUNCTION public.gold_staff_reset_authorize(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.gold_staff_reset_authorize(uuid,uuid,uuid) TO service_role;
+
+CREATE FUNCTION public.gold_staff_events_list(_tenant uuid) RETURNS TABLE(action text,target_email text,actor_email text,created_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $staff_audit$
+BEGIN
+ IF NOT public.gold_staff_can_manage(auth.uid(),_tenant) THEN RAISE EXCEPTION 'صلاحية إدارة المستخدمين مطلوبة' USING ERRCODE='42501'; END IF;
+ RETURN QUERY SELECT e.action,t.email::text,a.email::text,e.created_at FROM public.gold_staff_events e
+ JOIN auth.users t ON t.id=e.target_id JOIN auth.users a ON a.id=e.actor_id WHERE e.tenant_id=_tenant ORDER BY e.created_at DESC LIMIT 50;
+END;
+$staff_audit$;
+REVOKE ALL ON FUNCTION public.gold_staff_events_list(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.gold_staff_events_list(uuid) TO authenticated;
 NOTIFY pgrst, 'reload schema';
