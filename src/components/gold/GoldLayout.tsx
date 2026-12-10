@@ -9,6 +9,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranch } from "@/contexts/BranchContext";
 import { supabase } from "@/integrations/supabase/client";
+import { useGoldSetup } from "@/pages/gold/GoldSetup";
 import "./gold-theme.css";
 
 interface GoldLayoutProps {
@@ -57,6 +58,8 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { activeBranch, userBranches, setActiveBranch, isLoading: branchesLoading, clearSession } = useBranch();
+  const shop = useGoldSetup(activeBranch?.id);
+  const shopName = shop.data?.shop_name;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "light";
@@ -95,7 +98,7 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
           <div className="gold-brand-mark"><Gem size={25} /></div>
           <div>
             <div className="gold-brand-name">FALCON <span>GOLD</span></div>
-            <div className="gold-brand-caption">نظام الذهب والمجوهرات</div>
+            <div className="gold-brand-caption break-words" title={shopName}>{shopName || "نظام الذهب والمجوهرات"}</div>
           </div>
           <button
             type="button"
@@ -143,8 +146,8 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
             <Menu size={19} />
           </button>
 
-          <div>
-            <div className="gold-topbar-title">نظام الذهب والمجوهرات</div>
+          <div className="min-w-0">
+            <div className="gold-topbar-title truncate" title={shopName}>{shopName || "نظام الذهب والمجوهرات"}</div>
             <div className="gold-topbar-subtitle">إدارة المخزون والتسعير والمبيعات والحسابات الوزنية</div>
           </div>
 
@@ -156,6 +159,7 @@ export default function GoldLayout({ children }: GoldLayoutProps) {
                 <Building2 size={15} className="absolute right-3 gold-accent pointer-events-none" />
                 <select
                   aria-label="الفرع النشط"
+                  title={activeBranch?.name}
                   className="gold-branch-select pr-9"
                   value={activeBranch?.id || ""}
                   onChange={(event) => {

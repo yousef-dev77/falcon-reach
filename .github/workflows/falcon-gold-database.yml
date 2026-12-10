@@ -114,3 +114,28 @@ jobs:
           supabase db push --db-url "$DB_URL" --dry-run
           supabase db push --db-url "$DB_URL" --yes
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.gold_finance_entries'),to_regclass('public.gold_finance_lines');"
+  upgrade_shop_identity:
+    name: Apply validated Gold shop identity fix to test database
+    if: contains(github.event.head_commit.message, '[upgrade-gold-shop-identity]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Apply identity fix without resetting data
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL"
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.branches WHERE code='GOLD-TEST' AND is_active")" = 1
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT max(version) FROM supabase_migrations.schema_migrations")" = 20261210001200
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS configured_test_branches, count(*) FILTER (WHERE b.name=s.shop_name) AS synchronized_test_branches, count(*) FILTER (WHERE b.name='فرع الذهب التجريبي' AND b.name<>s.shop_name) AS stale_placeholder_names FROM public.branches b JOIN public.gold_shop_settings s ON s.branch_id=b.id WHERE b.code='GOLD-TEST';"
