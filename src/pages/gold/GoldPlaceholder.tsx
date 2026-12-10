@@ -18,9 +18,6 @@ export default function GoldPlaceholder({ title, description }: GoldPlaceholderP
       <div className="gold-panel flex flex-col items-center px-6 py-14 text-center">
         <div className="gold-stat-icon mb-4"><Construction size={25} /></div>
         <h2 className="text-lg font-bold">هذه الشاشة ضمن خطة التنفيذ</h2>
-        <p className="mt-2 max-w-xl text-sm gold-muted leading-7">
-          لم يتم تفعيل العمليات في هذه الشاشة بعد. سنربطها بدورة مستندية وقيود مخزنية ووزنية قبل السماح بالحفظ أو الترحيل، حتى لا ينتج عنها رصيد غير صحيح.
-        </p>
         <span className="mt-5 rounded-full border px-3 py-1 text-[11px] gold-accent" style={{ borderColor: "var(--gold-border)" }}>
           قيد التطوير والاختبار
         </span>
