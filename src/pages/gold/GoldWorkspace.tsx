@@ -13,6 +13,7 @@ import GoldWorkshops from "./GoldWorkshops";
 import GoldMelting from "./GoldMelting";
 import GoldSetup from "./GoldSetup";
 import GoldFinance from "./GoldFinance";
+import GoldStaff from "./GoldStaff";
 
 const PAGES: Record<string, { title: string; description: string }> = {
   "/gold/inventory": {
@@ -85,6 +86,7 @@ export default function GoldWorkspace() {
   if (path === "/gold/partners") return <GoldPartners />;
   if (path === "/gold/workshops") return <GoldWorkshops />;
   if (path === "/gold/melting") return <GoldMelting />;
+  if (path === "/gold/users") return <GoldStaff />;
   if (path === "/gold/settings") return <GoldSetup />;
   if (path === "/gold/finance" || path === "/gold/reports") return <GoldFinance />;
 
