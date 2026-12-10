@@ -68,5 +68,23 @@ SELECT public.gold_staff_manage(current_setting('test.staff_a')::uuid,'88888888-
 SELECT set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888804',true);
 DO $staff_test$ BEGIN IF public.gold_has_access() THEN RAISE EXCEPTION 'Disabled employee has access'; END IF; END $staff_test$;
 RESET ROLE;
-DO $staff_test$ BEGIN IF (SELECT count(*) FROM public.gold_staff_events)<>5 THEN RAISE EXCEPTION 'Staff audit events missing'; END IF; END $staff_test$;
+DO $staff_test$
+DECLARE a uuid:=current_setting('test.staff_a')::uuid;b uuid:=current_setting('test.staff_b')::uuid;
+BEGIN
+ IF has_function_privilege('authenticated','public.gold_staff_reset_authorize(uuid,uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Browser may authorize password reset'; END IF;
+ BEGIN PERFORM public.gold_staff_reset_authorize('88888888-8888-4888-8888-888888888802',b,'88888888-8888-4888-8888-888888888805'); RAISE EXCEPTION 'Cross reset allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.gold_staff_reset_authorize('88888888-8888-4888-8888-888888888801',a,'88888888-8888-4888-8888-888888888802'); RAISE EXCEPTION 'Owner reset allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM public.gold_staff_reset_authorize('88888888-8888-4888-8888-888888888802',a,'88888888-8888-4888-8888-888888888804');
+ IF (SELECT count(*) FROM public.gold_staff_events)<>6 THEN RAISE EXCEPTION 'Staff audit events missing'; END IF;
+END;
+$staff_test$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888802',true);
+DO $staff_test$
+BEGIN
+ IF (SELECT count(*) FROM public.gold_staff_events_list(current_setting('test.staff_a')::uuid))<>5 THEN RAISE EXCEPTION 'Owner audit list wrong'; END IF;
+ BEGIN PERFORM public.gold_staff_events_list(current_setting('test.staff_b')::uuid); RAISE EXCEPTION 'Cross audit allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END;
+$staff_test$;
+RESET ROLE;
 ROLLBACK;
