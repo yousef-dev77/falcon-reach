@@ -33,6 +33,8 @@ jobs:
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_setup.sql
       - name: Test financial transaction posting and isolation
         run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_finance.sql
+      - name: Test tenant registry isolation and enrollment denial
+        run: psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f supabase/tests/gold_tenants.sql
       - name: Stop disposable database
         if: always()
         run: supabase stop --no-backup
@@ -139,3 +141,28 @@ jobs:
           supabase db push --db-url "$DB_URL" --dry-run
           supabase db push --db-url "$DB_URL" --yes
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS configured_test_branches, count(*) FILTER (WHERE b.name=s.shop_name) AS synchronized_test_branches, count(*) FILTER (WHERE b.name='فرع الذهب التجريبي' AND b.name<>s.shop_name) AS stale_placeholder_names FROM public.branches b JOIN public.gold_shop_settings s ON s.branch_id=b.id WHERE b.code='GOLD-TEST';"
+  upgrade_tenant_registry:
+    name: Apply validated tenant registry foundation
+    if: contains(github.event.head_commit.message, '[upgrade-gold-tenant-registry]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Add registry without creating login accounts or altering old access
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL"
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.branches WHERE code='GOLD-TEST' AND is_active")" = 1
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT max(version) FROM supabase_migrations.schema_migrations")" = 20261210001300
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT count(*) AS registered_existing_shops FROM public.gold_tenants;"
