@@ -93,7 +93,7 @@ $$;
 
 -- Scope document lookups before checking document state or creator. Missing and
 -- inaccessible IDs deliberately produce the same error.
-DO $
+DO $gold_scope$
 DECLARE r record; ddl text; replacement text;
 BEGIN
  FOR r IN SELECT p.oid,v.rowvar
@@ -116,7 +116,7 @@ BEGIN
   EXECUTE replacement;
  END LOOP;
 END;
-$;
+$gold_scope$;
 
 -- Stock transfers must stay inside a business even if a service administrator
 -- later assigns a person to more than one tenant.
