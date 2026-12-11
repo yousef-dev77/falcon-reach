@@ -114,7 +114,7 @@ export default function HRVouchers() {
                       </div>
                     )}
                     {r.status === "posted" && r.journal_entry_id && (
-                      <Button variant="ghost" size="sm" onClick={() => window.location.href = `/finance/journal-entries?entry=${r.journal_entry_id}`}>
+                      <Button variant="ghost" size="sm" onClick={() => window.location.href = `${import.meta.env.BASE_URL}finance/journal-entries?entry=${r.journal_entry_id}`}>
                         <FileText className="h-4 w-4 me-1" />القيد
                       </Button>
                     )}
