@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Users, UserPlus, RefreshCw } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useBranch } from "@/contexts/BranchContext";
+import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 
 type Option={id:string;name:string};
@@ -12,18 +14,43 @@ async function rpc<T>(name:string,args:Record<string,unknown>={}) {
  if(error)throw new Error(error.message);
  return data as T;
 }
-export default function GoldStaff({initialTenant}:{initialTenant?:string}){
+type StaffScope={mode:"platform"}|{mode:"shop";branch:Option};
+function ShopStaff(){
+ const {activeBranch,isLoading}=useBranch();
+ if(isLoading)return <section className="gold-panel p-5 gold-muted">جارٍ تحديد المحل الحالي...</section>;
+ if(!activeBranch)return <section className="gold-panel p-5">لا يوجد فرع نشط مرتبط بحسابك.</section>;
+ return <StaffManager key={activeBranch.id} scope={{mode:"shop",branch:activeBranch}}/>;
+}
+export default function GoldStaff(){
+ const {pathname}=useLocation();
+ // The platform provider deliberately has no BranchContext. Shop mode is
+ // bound to the active branch even when the identity is also a platform admin.
+ return pathname==="/admin"||pathname.startsWith("/admin/")
+  ? <StaffManager scope={{mode:"platform"}}/>
+  : <ShopStaff/>;
+}
+function StaffManager({scope}:{scope:StaffScope}){
  const {user,session}=useAuth(),qc=useQueryClient();
- const [selected,setSelected]=useState(initialTenant||""),[selectedBranch,setSelectedBranch]=useState("");
+ const [selected,setSelected]=useState(""),[selectedBranch,setSelectedBranch]=useState("");
+ const shopBranch=scope.mode==="shop"?scope.branch:null;
  const [name,setName]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[role,setRole]=useState("manager"),[notice,setNotice]=useState("");
- const shops=useQuery({queryKey:["gold-staff-shops",user?.id],enabled:!!user,retry:false,queryFn:()=>rpc<Option[]>("gold_staff_manageable_shops")});
- const tenant=shops.data?.some(s=>s.id===selected)?selected:shops.data?.length===1?shops.data[0].id:"";
+ const shops=useQuery({queryKey:["gold-staff-shops",user?.id,scope.mode,shopBranch?.id],enabled:!!user,retry:false,queryFn:async()=>{
+  if(scope.mode==="platform")return rpc<Option[]>("gold_staff_manageable_shops");
+  // Resolve only the active branch through existing membership-protected RLS.
+  const {data:link,error:linkError}=await (supabase as any).from("gold_tenant_branches").select("tenant_id").eq("branch_id",scope.branch.id).maybeSingle();
+  if(linkError)throw linkError;
+  if(!link?.tenant_id)return [];
+  const {data:member,error:memberError}=await (supabase as any).from("gold_tenant_members").select("tenant_id").eq("tenant_id",link.tenant_id).eq("user_id",user!.id).eq("member_role","owner").eq("is_active",true).maybeSingle();
+  if(memberError)throw memberError;
+  return member?[{id:member.tenant_id,name:scope.branch.name}]:[];
+ }});
+ const tenant=scope.mode==="shop"?(shops.data?.length===1?shops.data[0].id:""):shops.data?.some(s=>s.id===selected)?selected:shops.data?.length===1?shops.data[0].id:"";
  const branches=useQuery({queryKey:["gold-staff-branches",user?.id,tenant],enabled:!!tenant,retry:false,queryFn:()=>rpc<Option[]>("gold_staff_branches",{_tenant:tenant})});
- const branch=branches.data?.some(b=>b.id===selectedBranch)?selectedBranch:branches.data?.length===1?branches.data[0].id:"";
+ const branch=shopBranch?(branches.data?.some(b=>b.id===shopBranch.id)?shopBranch.id:""):branches.data?.some(b=>b.id===selectedBranch)?selectedBranch:branches.data?.length===1?branches.data[0].id:"";
  const staff=useQuery({queryKey:["gold-staff-list",user?.id,tenant],enabled:!!tenant,retry:false,queryFn:()=>rpc<Staff[]>("gold_staff_list",{_tenant:tenant})});
  useEffect(()=>{setSelectedBranch("");setName("");setEmail("");setPassword("");setNotice("");},[tenant]);
  const create=useMutation({mutationFn:async()=>{
-  if(!session?.access_token||!tenant||!branch)throw new Error("اختر المحل والفرع وسجل الدخول");
+  if(!session?.access_token||!tenant||!branch)throw new Error("لم يتم تحديد المحل والفرع المصرح بهما أو انتهت الجلسة");
   const response=await fetch("/api/gold-staff-create",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({tenant,branch,role,name:name.trim(),email:email.trim(),password}),signal:AbortSignal.timeout(25000)});
   const result=await response.json().catch(()=>({error:"خدمة إنشاء المستخدمين غير متاحة"}));
   if(!response.ok)throw new Error(result.error||"تعذر الإنشاء");
@@ -42,8 +69,8 @@ export default function GoldStaff({initialTenant}:{initialTenant?:string}){
  function submit(e:FormEvent){e.preventDefault();if(!busy){setNotice("");create.mutate();}}
  return <section className="gold-panel p-4 sm:p-5 space-y-4">
   <h2 className="font-bold flex items-center gap-2"><Users size={20} className="gold-accent"/> إدارة مستخدمي المحل</h2>
-  {shops.isLoading?<p className="gold-muted">جارٍ التحقق من الصلاحية...</p>:shops.isError?<p role="alert" className="text-sm gold-muted">خدمة إدارة المستخدمين غير متاحة حالياً. <button className="gold-secondary-button" onClick={()=>shops.refetch()}>إعادة المحاولة</button></p>:!shops.data?.length?<p className="gold-muted">لا توجد محلات نشطة تملك صلاحية إدارتها.</p>:<>
-  <label className="gold-field">المحل<select className="gold-form-input" value={tenant} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">اختر المحل</option>{shops.data.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+  {shops.isLoading?<p className="gold-muted">جارٍ التحقق من الصلاحية...</p>:shops.isError?<p role="alert" className="text-sm gold-muted">خدمة إدارة المستخدمين غير متاحة حالياً. <button className="gold-secondary-button" onClick={()=>shops.refetch()}>إعادة المحاولة</button></p>:!shops.data?.length?<p className="gold-muted">{scope.mode==="shop"?"تعذر تحديد عضوية مالك المحل الحالي، أو أن المحل غير متاح.":"لا توجد محلات نشطة تملك صلاحية إدارتها."}</p>:<>
+  {scope.mode==="platform"?<label className="gold-field">المحل<select className="gold-form-input" value={tenant} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">اختر المحل</option>{shops.data.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>:<p className="gold-muted text-sm">{shopBranch?.name}</p>}
   {tenant&&<>
    <div className="flex justify-between items-center"><h3 className="font-bold">المستخدمون</h3><button className="gold-secondary-button" onClick={()=>staff.refetch()}><RefreshCw size={15}/> تحديث</button></div>
    {staff.isLoading?<p>جارٍ التحميل...</p>:staff.isError?<p role="alert" className="text-red-400">تعذر تحميل المستخدمين</p>:<div className="space-y-2">{(staff.data||[]).map((s,i)=><div key={s.user_id+":"+s.branch_id+":"+i} className="rounded-lg border p-3 space-y-2" style={{borderColor:"var(--gold-border)"}}>
@@ -62,7 +89,9 @@ export default function GoldStaff({initialTenant}:{initialTenant?:string}){
     <h3 className="font-bold flex items-center gap-2"><UserPlus size={18}/> إضافة موظف</h3>
     <p className="text-xs gold-muted">المدير والمحاسب يملكان صلاحيات قراءة تشغيلية واسعة تشمل التكاليف. الأدوار المحدودة غير متاحة حتى اكتمال حماية البيانات المالية.</p>
     {branches.isError&&<p role="alert" className="text-red-400">تعذر تحميل الفروع</p>}
-    <label className="gold-field">الفرع<select className="gold-form-input" required value={branch} disabled={busy} onChange={e=>setSelectedBranch(e.target.value)}><option value="">اختر الفرع</option>{(branches.data||[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    {scope.mode==="platform"&&(branches.data?.length||0)>1&&<label className="gold-field">الفرع<select className="gold-form-input" required value={branch} disabled={busy} onChange={e=>setSelectedBranch(e.target.value)}><option value="">اختر الفرع</option>{(branches.data||[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+    {branches.isSuccess&&!branches.data?.length&&<p role="alert" className="text-red-400">لا يوجد فرع متاح لإضافة المستخدم.</p>}
+    {shopBranch&&branches.isSuccess&&!branch&&<p role="alert" className="text-red-400">الفرع الحالي غير متاح لإضافة المستخدم.</p>}
     <label className="gold-field">اسم الموظف<input className="gold-form-input" required maxLength={120} value={name} disabled={busy} onChange={e=>setName(e.target.value)}/></label>
     <label className="gold-field">بريد إلكتروني جديد<input className="gold-form-input" type="email" required dir="ltr" value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/></label>
     <label className="gold-field">كلمة المرور<input className="gold-form-input" type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></label>
