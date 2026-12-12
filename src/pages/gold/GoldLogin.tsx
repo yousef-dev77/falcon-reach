@@ -1,3 +1,4 @@
+import GoldPasswordInput from "@/components/gold/GoldPasswordInput";
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Gem, LogIn, ShieldCheck, Sparkles } from "lucide-react";
@@ -82,9 +83,9 @@ export default function GoldLogin() {
               disabled={loading}
             />
             <label htmlFor="gold-password">كلمة المرور</label>
-            <input
+            <GoldPasswordInput
               id="gold-password"
-              type="password"
+              
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
