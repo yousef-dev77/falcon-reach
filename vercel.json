@@ -8,5 +8,12 @@
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/gold/login",
+      "permanent": false
+    }
   ]
 }
