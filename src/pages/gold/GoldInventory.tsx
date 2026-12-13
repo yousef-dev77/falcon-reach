@@ -25,11 +25,11 @@ function money(value: unknown) {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + (fraction + "00").slice(0, 2);
 }
 
-export default function GoldInventory() {
+export default function GoldInventory({openCreate=false}:{openCreate?:boolean}={}) {
   const qc = useQueryClient();
   const { activeBranch, isLoading: branchLoading } = useBranch();
   const [form, setForm] = useState(EMPTY);
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(openCreate);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [formError, setFormError] = useState("");
