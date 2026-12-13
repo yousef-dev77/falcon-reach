@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Barcode, Gem, Loader2, MapPin, Package, Plus, Search, X } from "lucide-react";
+import { Barcode, Copy, Gem, Loader2, MapPin, Package, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranch } from "@/contexts/BranchContext";
@@ -33,6 +33,7 @@ export default function GoldInventory() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [formError, setFormError] = useState("");
+  const [repeat, setRepeat] = useState(false);
 
   const karats = useQuery({
     queryKey: ["gold-karats"],
@@ -55,7 +56,7 @@ export default function GoldInventory() {
     queryKey: ["gold-items", activeBranch?.id],
     enabled: !!activeBranch?.id,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from("gold_items").select("id,item_code,barcode,name,item_type,item_condition,gross_weight,stone_weight,net_gold_weight,purchase_cost,currency_code,status,created_at,karat:gold_karats(name,karat_value),location:gold_locations(name)").eq("branch_id", activeBranch!.id).order("created_at", { ascending: false });
+      const { data, error } = await (supabase as any).from("gold_items").select("id,item_code,barcode,name,item_type,item_condition,gross_weight,stone_weight,net_gold_weight,purchase_cost,currency_code,karat_id,location_id,labor_mode,labor_value,description,notes,status,created_at,karat:gold_karats(name,karat_value),location:gold_locations(name)").eq("branch_id", activeBranch!.id).order("created_at", { ascending: false });
       if (error) throw error;
       return data || [];
     },
@@ -93,8 +94,8 @@ export default function GoldInventory() {
       await qc.invalidateQueries({ queryKey: ["gold-items", activeBranch?.id] });
       await qc.invalidateQueries({ queryKey: ["gold-dashboard-items", activeBranch?.id] });
       toast.success("تمت إضافة القطعة وإنشاء حركتها الافتتاحية.");
-      setForm(EMPTY);
-      setShowForm(false);
+      setForm(old => repeat ? {...old,item_code:"",barcode:""} : EMPTY);
+      setShowForm(repeat);
       setFormError("");
     },
     onError: (error: Error) => {
@@ -102,6 +103,12 @@ export default function GoldInventory() {
       toast.error(error.message);
     },
   });
+
+  const duplicate = (item: any) => {
+    setForm({...EMPTY,name:item.name,item_type:item.item_type,item_condition:item.item_condition,karat_id:item.karat_id || "",location_id:item.location_id || "",gross_weight:String(item.gross_weight),stone_weight:String(item.stone_weight ?? 0),labor_mode:item.labor_mode,labor_value:String(item.labor_value ?? 0),purchase_cost:String(item.purchase_cost ?? 0),currency_code:item.currency_code,description:item.description || "",notes:item.notes || ""});
+    setFormError("");setShowForm(true);window.scrollTo({top:0,behavior:"smooth"});
+    toast.info("تم نسخ البيانات. أدخل رمزاً جديداً وراجع الوزن والتكلفة قبل الحفظ.");
+  };
 
   const rows = useMemo(() => (items.data || []).filter((item: any) => {
     const q = search.trim().toLocaleLowerCase();
@@ -124,7 +131,7 @@ export default function GoldInventory() {
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><div className="mb-2 inline-flex items-center gap-2 text-xs gold-accent"><Gem size={15}/> إدارة المخزون</div><h1 className="text-2xl font-extrabold">الأصناف والقطع الذهبية</h1><p className="mt-1 text-sm gold-muted">بطاقة مستقلة لكل قطعة، مع وزن صافٍ وحركة افتتاحية تلقائية.</p></div>
-      <button className="gold-primary-button" type="button" onClick={() => { setShowForm(!showForm); setFormError(""); }}>{showForm ? <X size={16}/> : <Plus size={16}/>} {showForm ? "إغلاق النموذج" : "إضافة قطعة"}</button>
+      <button className="gold-primary-button" type="button" onClick={() => { if(!showForm){setForm(EMPTY);setRepeat(false);}setShowForm(!showForm); setFormError(""); }}>{showForm ? <X size={16}/> : <Plus size={16}/>} {showForm ? "إغلاق النموذج" : "إضافة قطعة"}</button>
     </div>
 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -148,13 +155,14 @@ export default function GoldInventory() {
           <label className="gold-field">وزن الأحجار (جرام)<input className="gold-form-input" type="number" min="0" step="0.001" value={form.stone_weight} onChange={e => set("stone_weight",e.target.value)}/></label>
           <div className="rounded-xl border p-3" style={{borderColor:"var(--gold-border)",background:"var(--gold-surface-muted)"}}><div className="text-[11px] gold-muted">صافي وزن الذهب</div><div className="mt-1 text-lg font-extrabold gold-accent tabular-nums">{netPreview} <small className="text-xs">جم</small></div></div>
           <label className="gold-field">طريقة المصنعية<select className="gold-form-input" value={form.labor_mode} onChange={e => set("labor_mode",e.target.value)}><option value="per_gram">لكل جرام</option><option value="fixed_piece">مبلغ ثابت للقطعة</option></select></label>
-          <label className="gold-field">قيمة المصنعية<input className="gold-form-input" type="number" min="0" step="0.0001" value={form.labor_value} onChange={e => set("labor_value",e.target.value)}/></label>
-          <label className="gold-field">تكلفة الشراء الأولية<input className="gold-form-input" type="number" min="0" step="0.01" value={form.purchase_cost} onChange={e => set("purchase_cost",e.target.value)}/></label>
+          <label className="gold-field">قيمة المصنعية ({form.currency_code})<input className="gold-form-input" type="number" min="0" step="0.0001" value={form.labor_value} onChange={e => set("labor_value",e.target.value)}/></label>
+          <label className="gold-field">تكلفة الشراء الأولية ({form.currency_code})<input className="gold-form-input" type="number" min="0" step="0.01" value={form.purchase_cost} onChange={e => set("purchase_cost",e.target.value)}/></label>
           <label className="gold-field">العملة<select className="gold-form-input" value={form.currency_code} onChange={e => set("currency_code",e.target.value)}><option value="YER">YER — ريال يمني</option><option value="SAR">SAR — ريال سعودي</option><option value="USD">USD — دولار أمريكي</option></select></label>
           <label className="gold-field sm:col-span-2">وصف القطعة<input className="gold-form-input" value={form.description} onChange={e => set("description",e.target.value)} placeholder="وصف أو تفاصيل الفصوص"/></label>
           <label className="gold-field sm:col-span-2">ملاحظات داخلية<input className="gold-form-input" value={form.notes} onChange={e => set("notes",e.target.value)}/></label>
         </div>
         {(formError || karats.isError) && <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-700">{formError || (karats.error as Error).message}</div>}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> حفظ وإضافة قطعة مماثلة (رمز وباركود جديدان)</label>
         <div className="flex justify-end gap-2 border-t pt-4" style={{borderColor:"var(--gold-border)"}}><button type="button" className="gold-secondary-button" onClick={() => setShowForm(false)}>إلغاء</button><button type="submit" className="gold-primary-button" disabled={createItem.isPending || karats.isLoading}>{createItem.isPending ? <Loader2 size={15} className="animate-spin"/> : <Plus size={15}/>} حفظ وإنشاء الرصيد الافتتاحي</button></div>
       </form>
     </section>}
@@ -164,7 +172,7 @@ export default function GoldInventory() {
         <div><h2 className="font-bold">سجل القطع</h2><p className="mt-1 text-xs gold-muted">الفرع: {activeBranch.name}</p></div>
         <div className="flex flex-wrap gap-2"><div className="relative"><Search size={15} className="absolute right-3 top-3 gold-muted"/><input className="gold-form-input min-w-[190px] pr-9" value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث بالاسم أو الرمز"/></div><select className="gold-form-input min-w-[135px]" value={status} onChange={e => setStatus(e.target.value)}><option value="all">كل الحالات</option><option value="available">متاح للبيع</option><option value="reserved">محجوز</option><option value="workshop">لدى الورشة</option><option value="repair">صيانة</option><option value="sold">مباع</option><option value="melted">تم صهره</option></select></div>
       </div>
-      {items.isLoading ? <div className="p-10 text-center text-sm gold-muted"><Loader2 className="mx-auto mb-2 animate-spin"/>جارٍ تحميل القطع...</div> : items.isError ? <div className="p-6 text-sm text-red-600">تعذر تحميل القطع: {(items.error as Error).message}</div> : rows.length === 0 ? <div className="p-12 text-center"><Gem size={25} className="mx-auto gold-accent"/><h3 className="mt-3 font-bold">لا توجد قطع مطابقة</h3><p className="mt-1 text-xs gold-muted">أضف أول قطعة أو غيّر كلمات البحث.</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="text-right text-[11px] gold-muted" style={{background:"var(--gold-surface-muted)"}}>{["القطعة","النوع","العيار","الإجمالي","الأحجار","الصافي","الموقع","الحالة","التكلفة"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead><tbody>{rows.map((item: any) => <tr key={item.id} className="border-t" style={{borderColor:"var(--gold-border)"}}><td className="px-4 py-3"><div className="font-semibold">{item.name}</div><div className="mt-1 text-[10px] gold-muted">{item.item_code}{item.barcode ? " · " + item.barcode : ""}</div></td><td className="px-4 py-3 text-xs">{TYPES[item.item_type] || item.item_type}</td><td className="px-4 py-3 font-semibold">{item.karat?.name || "—"}</td><td className="px-4 py-3 tabular-nums">{weight(item.gross_weight)}</td><td className="px-4 py-3 tabular-nums">{weight(item.stone_weight)}</td><td className="px-4 py-3 font-bold gold-accent tabular-nums">{weight(item.net_gold_weight)}</td><td className="px-4 py-3 text-xs">{item.location?.name || "—"}</td><td className="px-4 py-3"><span className="rounded-full border px-2 py-1 text-[10px]" style={{borderColor:"var(--gold-border)"}}>{STATUSES[item.status] || item.status}</span></td><td className="px-4 py-3 text-xs tabular-nums">{money(item.purchase_cost)} {item.currency_code}</td></tr>)}</tbody></table></div>}
+      {items.isLoading ? <div className="p-10 text-center text-sm gold-muted"><Loader2 className="mx-auto mb-2 animate-spin"/>جارٍ تحميل القطع...</div> : items.isError ? <div className="p-6 text-sm text-red-600">تعذر تحميل القطع: {(items.error as Error).message}</div> : rows.length === 0 ? <div className="p-12 text-center"><Gem size={25} className="mx-auto gold-accent"/><h3 className="mt-3 font-bold">لا توجد قطع مطابقة</h3><p className="mt-1 text-xs gold-muted">أضف أول قطعة أو غيّر كلمات البحث.</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="text-right text-[11px] gold-muted" style={{background:"var(--gold-surface-muted)"}}>{["القطعة","النوع","العيار","الإجمالي","الأحجار","الصافي","الموقع","الحالة","التكلفة","الإجراءات"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead><tbody>{rows.map((item: any) => <tr key={item.id} className="border-t" style={{borderColor:"var(--gold-border)"}}><td className="px-4 py-3"><div className="font-semibold">{item.name}</div><div className="mt-1 text-[10px] gold-muted">{item.item_code}{item.barcode ? " · " + item.barcode : ""}</div></td><td className="px-4 py-3 text-xs">{TYPES[item.item_type] || item.item_type}</td><td className="px-4 py-3 font-semibold">{item.karat?.name || "—"}</td><td className="px-4 py-3 tabular-nums">{weight(item.gross_weight)}</td><td className="px-4 py-3 tabular-nums">{weight(item.stone_weight)}</td><td className="px-4 py-3 font-bold gold-accent tabular-nums">{weight(item.net_gold_weight)}</td><td className="px-4 py-3 text-xs">{item.location?.name || "—"}</td><td className="px-4 py-3"><span className="rounded-full border px-2 py-1 text-[10px]" style={{borderColor:"var(--gold-border)"}}>{STATUSES[item.status] || item.status}</span></td><td className="px-4 py-3 text-xs tabular-nums">{money(item.purchase_cost)} {item.currency_code}</td><td className="px-4 py-3"><button type="button" className="gold-secondary-button whitespace-nowrap" onClick={()=>duplicate(item)} disabled={createItem.isPending}><Copy size={14}/> نسخ كقطعة جديدة</button></td></tr>)}</tbody></table></div>}
       <div className="border-t px-4 py-3 text-[10px] gold-muted" style={{borderColor:"var(--gold-border)"}}>عرض {rows.length} من {(items.data || []).length} قطعة. تعديل الأوزان أو حذف القطع لا يتم مباشرة؛ بل عبر مستندات مخزنية معتمدة تحفظ أثر كل حركة.</div>
     </section>
   </div>;
