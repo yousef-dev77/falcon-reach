@@ -375,3 +375,11 @@
 }
 .gold-form-input:disabled { opacity: .6; cursor: not-allowed; }
 .gold-form-input option { background: var(--gold-surface); color: var(--gold-text); }
+
+/* Consistent clickable controls and notification colors in light/dark Gold. */
+.gold-shell select:not(:disabled), .gold-login-screen select:not(:disabled) { cursor:pointer; }
+.gold-shell button:not(:disabled), .gold-login-screen button:not(:disabled) { cursor:pointer; }
+[data-sonner-toast][data-type="success"] { background:#e8f7ee !important; color:#146c38 !important; border-color:#8bd3a7 !important; }
+[data-sonner-toast][data-type="error"] { background:#fff0f0 !important; color:#a51f28 !important; border-color:#efa3a7 !important; }
+[data-sonner-toast][data-type="warning"] { background:#fff6df !important; color:#854d0e !important; border-color:#efcd83 !important; }
+[data-sonner-toast] { direction:rtl; text-align:right; }
