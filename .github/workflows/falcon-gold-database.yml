@@ -359,3 +359,30 @@ jobs:
           supabase db push --db-url "$DB_URL" --dry-run
           supabase db push --db-url "$DB_URL" --yes
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('public.gold_staff_list(uuid)') IS NOT NULL AS staff_available,to_regprocedure('public.gold_staff_reset_authorize(uuid,uuid,uuid)') IS NOT NULL AS reset_available;"
+
+  upgrade_cash_boxes:
+    name: Apply validated multi cash box migration
+    if: github.ref == 'refs/heads/feature/gold-erp' && contains(github.event.head_commit.message, '[upgrade-gold-cash-boxes]')
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Verify existing installation and apply additive migration
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DB_URL"
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.gold_tenants WHERE status='legacy'")" = 1
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT max(version) FROM supabase_migrations.schema_migrations")" = 20261210002100
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regprocedure('public.gold_staff_list(uuid)') IS NOT NULL")" = t
+          supabase db push --db-url "$DB_URL" --dry-run
+          supabase db push --db-url "$DB_URL" --yes
+          test "$(psql "$DB_URL" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regprocedure('public.gold_cash_box_manage(uuid,text,text,uuid)') IS NOT NULL")" = t
