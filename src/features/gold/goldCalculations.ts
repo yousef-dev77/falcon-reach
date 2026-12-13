@@ -67,6 +67,7 @@ export interface GoldQuoteInput {
   laborValue: DecimalInput;
   stoneValue?: DecimalInput;
   discount?: DecimalInput;
+  discountRatePercent?: DecimalInput;
   taxRatePercent?: DecimalInput;
 }
 
@@ -96,11 +97,14 @@ export function calculateGoldQuote(input: GoldQuoteInput): GoldQuoteResult {
     : toScaled(laborInput, 2, "المصنعية");
 
   const stoneCents = toScaled(input.stoneValue ?? "0", 2, "قيمة الأحجار");
-  const discountCents = toScaled(input.discount ?? "0", 2, "الخصم");
+  const discountRate = input.discountRatePercent === undefined ? null : toScaled(input.discountRatePercent, 4, "نسبة الخصم");
+  if (discountRate !== null && discountRate > 1000000n) throw new Error("نسبة الخصم يجب ألا تتجاوز 100%.");
+  const discountCents = discountRate === null ? toScaled(input.discount ?? "0", 2, "الخصم") : roundDivide((goldCents + laborCents + stoneCents) * discountRate, 1000000n);
   const subtotalCents = goldCents + laborCents + stoneCents - discountCents;
   if (subtotalCents < 0n) throw new Error("الخصم لا يمكن أن يجعل إجمالي الفاتورة سالباً.");
 
   const taxRateTenThousand = toScaled(input.taxRatePercent ?? "0", 4, "نسبة الضريبة");
+  if (taxRateTenThousand > 1000000n) throw new Error("نسبة الضريبة يجب ألا تتجاوز 100%.");
   const taxCents = roundDivide(subtotalCents * taxRateTenThousand, 1000000n);
   const totalCents = subtotalCents + taxCents;
 
