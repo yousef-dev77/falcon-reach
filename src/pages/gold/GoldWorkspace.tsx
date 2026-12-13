@@ -73,21 +73,22 @@ const PAGES: Record<string, { title: string; description: string }> = {
 
 export default function GoldWorkspace() {
   const location = useLocation();
-  const {canView,isLoading,isError,hasBranch,refetch}=useGoldNavigation();
+  const {canView,canCreate,isLoading,isError,hasBranch,refetch}=useGoldNavigation();
   const path = location.pathname.replace(/\/+$/, "") || "/gold";
 
   if (hasBranch && isLoading) return <div className="gold-panel p-5">جارٍ تحميل صلاحيات الشاشة...</div>;
   if (hasBranch && isError) return <div className="gold-panel p-5 space-y-3">تعذر تحميل الصلاحيات <button className="gold-secondary-button" onClick={()=>refetch()}>إعادة المحاولة</button></div>;
   if (hasBranch && !canView(path)) return <div className="gold-panel p-5">هذه الشاشة غير متاحة لدورك الوظيفي.</div>;
+  const openCreate = new URLSearchParams(location.search).get("action") === "new" && canCreate(path);
   if (path === "/gold") return <Navigate to="/gold/dashboard" replace />;
   if (path === "/gold/dashboard") return <GoldDashboard />;
-  if (path === "/gold/inventory") return <GoldInventory />;
+  if (path === "/gold/inventory") return <GoldInventory key={path+location.search} openCreate={openCreate} />;
   if (path === "/gold/locations") return <GoldLocations />;
-  if (path === "/gold/prices") return <GoldPrices />;
+  if (path === "/gold/prices") return <GoldPrices key={path+location.search} openCreate={openCreate} />;
   if (path === "/gold/stock") return <GoldStock />;
-  if (path === "/gold/sales") return <GoldSales />;
-  if (path === "/gold/purchases") return <GoldScrapPurchases />;
-  if (path === "/gold/exchanges") return <GoldExchanges />;
+  if (path === "/gold/sales") return <GoldSales key={path+location.search} openCreate={openCreate} />;
+  if (path === "/gold/purchases") return <GoldScrapPurchases key={path+location.search} openCreate={openCreate} />;
+  if (path === "/gold/exchanges") return <GoldExchanges key={path+location.search} openCreate={openCreate} />;
   if (path === "/gold/partners") return <GoldPartners />;
   if (path === "/gold/workshops") return <GoldWorkshops />;
   if (path === "/gold/melting") return <GoldMelting />;
