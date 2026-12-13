@@ -10,7 +10,7 @@ function amount(value: unknown) {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + (fraction + "0000").slice(0, 4);
 }
 
-export default function GoldPrices() {
+export default function GoldPrices({openCreate=false}:{openCreate?:boolean}={}) {
   const qc = useQueryClient();
   const { activeBranch, isLoading: branchLoading } = useBranch();
   const [karatId, setKaratId] = useState("");
@@ -18,7 +18,7 @@ export default function GoldPrices() {
   const [sell, setSell] = useState("");
   const [currency, setCurrency] = useState("YER");
   const [notes, setNotes] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(openCreate);
   const [errorText, setErrorText] = useState("");
 
   const karats = useQuery({
