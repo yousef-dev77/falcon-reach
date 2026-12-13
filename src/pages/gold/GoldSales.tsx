@@ -2,12 +2,13 @@ import { FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2, FileText, Gem, Loader2, Plus, Receipt,
-  RefreshCw, ShieldCheck, ShoppingCart, Trash2, XCircle
+  RefreshCw, ShieldCheck, ShoppingCart, Trash2, XCircle, Printer
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranch } from "@/contexts/BranchContext";
 import { calculateGoldQuote } from "@/features/gold/goldCalculations";
+import { printGoldSale } from "@/features/gold/printGoldSale";
 
 type AnyRow = Record<string, any>;
 type Tab = "sales" | "returns";
@@ -24,6 +25,7 @@ type SaleLineDraft = {
   laborValue: string;
   stoneAmount: string;
   discountAmount: string;
+  discountMode: "amount" | "percent";
   taxRate: string;
 };
 
@@ -62,7 +64,7 @@ function emptyPayment(): PaymentDraft {
   return { method: "cash", amount: "", cashBoxId: "", bankAccountId: "", reference: "" };
 }
 function defaultLabor(item: AnyRow, currency: string) {
-  if (item.currency_code !== currency) return "0";
+  if (item.currency_code !== currency) return "";
   const raw = String(item.labor_value ?? "0");
   return item.labor_mode === "fixed_piece" ? Number(raw).toFixed(2) : raw;
 }
@@ -80,6 +82,7 @@ export default function GoldSales() {
   const [saleLines, setSaleLines] = useState<SaleLineDraft[]>([]);
   const [salePayments, setSalePayments] = useState<PaymentDraft[]>([]);
   const [saleError, setSaleError] = useState("");
+  const [lastSavedId, setLastSavedId] = useState<string|null>(null);
 
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [returnSaleId, setReturnSaleId] = useState("");
@@ -122,7 +125,7 @@ export default function GoldSales() {
         .select("id,branch_id,karat_id,currency_code,sell_price_per_gram,effective_at")
         .eq("currency_code", saleCurrency)
         .or("branch_id.is.null,branch_id.eq." + activeBranch!.id)
-        .order("effective_at", { ascending: false }).limit(500);
+        .order("effective_at", { ascending: false }).order("created_at", { ascending: false }).limit(500);
       if (error) throw error;
       return data || [];
     },
@@ -158,7 +161,7 @@ export default function GoldSales() {
       const { data, error } = await (supabase as any).from("gold_sales")
         .select("id,invoice_number,branch_id,customer_id,sale_date,currency_code,status,subtotal,discount_amount,tax_amount,total_amount,paid_amount,due_amount,returned_amount,notes,created_at,confirmed_at,customer:customers(name),lines:gold_sale_lines(id,item_id,item_code_snapshot,item_name_snapshot,karat_id,karat_value,gross_weight,stone_weight,net_gold_weight,price_branch_id,price_effective_at,price_per_gram,purchase_cost_snapshot,purchase_currency_code_snapshot,gold_amount,labor_amount,stone_amount,discount_amount,tax_rate,tax_amount,line_total),payments:gold_sale_payments(id,payment_method,amount,currency_code,status,cash_box_id,bank_account_id,reference_number)")
         .eq("branch_id", activeBranch!.id)
-        .order("sale_date", { ascending: false }).limit(150);
+        .order("created_at", { ascending: false }).limit(150);
       if (error) throw error;
       return data || [];
     },
@@ -208,9 +211,9 @@ export default function GoldSales() {
 
   const quoteForLine = (line: SaleLineDraft) => {
     const item = itemMap.get(line.itemId);
-    if (!item) return null;
+    if (!item || item.currency_code !== saleCurrency) return null;
     const price = priceMap.get(item.karat_id + "|" + saleCurrency);
-    if (!price) return null;
+    if (!price || Number(price.sell_price_per_gram)<=0 || line.laborValue==="") return null;
     try {
       return calculateGoldQuote({
         grossWeight: String(item.gross_weight),
@@ -219,7 +222,8 @@ export default function GoldSales() {
         laborMode: item.labor_mode,
         laborValue: line.laborValue || "0",
         stoneValue: line.stoneAmount || "0",
-        discount: line.discountAmount || "0",
+        discount: line.discountMode==="amount" ? line.discountAmount || "0" : "0",
+        discountRatePercent: line.discountMode==="percent" ? line.discountAmount || "0" : undefined,
         taxRatePercent: line.taxRate || "0",
       });
     } catch {
@@ -282,11 +286,11 @@ export default function GoldSales() {
       if (saleLines.length === 0 || !quotesValid) throw new Error("أضف قطعاً لها أسعار بيع معتمدة.");
       if (salePaid > saleTotal + 0.001) throw new Error("المدفوع أكبر من إجمالي الفاتورة.");
       if (!saleCustomerId && saleDue > 0.001) throw new Error("فاتورة العميل النقدي يجب أن تكون مدفوعة بالكامل.");
-      const lines = saleLines.map(line => ({
+      const lines = quoteRows.map(({line,quote}) => ({
         item_id: line.itemId,
         labor_value: line.laborValue || "0",
         stone_amount: line.stoneAmount || "0",
-        discount_amount: line.discountAmount || "0",
+        discount_amount: quote!.discount,
         tax_rate: line.taxRate || "0",
       }));
       const payments = salePayments.filter(row => Number(row.amount) > 0).map(row => ({
@@ -308,15 +312,16 @@ export default function GoldSales() {
       if (error) throw error;
       return data;
     },
-    onSuccess: async () => {
-      await invalidateGoldSales();
+    onSuccess: (id: string) => {
+      setLastSavedId(id);
+      toast.success("تم حفظ مسودة الفاتورة بنجاح. راجعها واعتمدها من سجل الفواتير.");
       setSaleLines([]);
       setSalePayments([]);
       setSaleNotes("");
       setSaleCustomerId("");
       setShowSaleForm(false);
       setSaleError("");
-      toast.success("تم إنشاء مسودة الفاتورة مع حفظ أسعار وأوزان القطع وقت البيع.");
+      void invalidateGoldSales().then(()=>document.getElementById((window.innerWidth<768?"gold-sale-mobile-":"gold-sale-")+id)?.scrollIntoView({behavior:"smooth",block:"center"}));
     },
     onError: (error: Error) => {
       setSaleError(error.message);
@@ -429,17 +434,21 @@ export default function GoldSales() {
     }
     const item = itemMap.get(saleItemToAdd);
     if (!item) return;
+    const currency= saleLines.length===0 && salePayments.length===0 ? item.currency_code : saleCurrency;
+    if(item.currency_code!==currency){toast.error("عملة القطعة تختلف عن عملة الفاتورة. أنشئ فاتورة بعملة القطعة؛ لا يتم تحويل الأسعار تلقائياً.");return;}
+    if(currency!==saleCurrency)setSaleCurrency(currency);
     setSaleLines(current => [...current, {
       itemId: item.id,
-      laborValue: defaultLabor(item, saleCurrency),
+      laborValue: defaultLabor(item, currency),
       stoneAmount: "0",
       discountAmount: "0",
+      discountMode: "amount",
       taxRate: "0",
     }]);
     setSaleItemToAdd("");
   };
 
-  const updateSaleLine = (itemId: string, field: keyof Omit<SaleLineDraft, "itemId">, value: string) => {
+  const updateSaleLine = (itemId: string, field: Exclude<keyof SaleLineDraft,"itemId"|"discountMode">, value: string) => {
     setSaleLines(current => current.map(line => line.itemId === itemId ? { ...line, [field]: value } : line));
   };
 
@@ -509,7 +518,7 @@ export default function GoldSales() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label className="gold-field">تاريخ الفاتورة<input className="gold-form-input" type="date" value={saleDate} onChange={e => setSaleDate(e.target.value)} required/></label>
             <label className="gold-field">العميل<select className="gold-form-input" value={saleCustomerId} onChange={e => setSaleCustomerId(e.target.value)}><option value="">عميل نقدي / بدون حساب</option>{(customersQuery.data || []).map((c: AnyRow) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}</select></label>
-            <label className="gold-field">عملة الفاتورة<select className="gold-form-input" value={saleCurrency} onChange={e => { const nextCurrency = e.target.value; setSaleCurrency(nextCurrency); setSaleLines(current => current.map(line => { const item = itemMap.get(line.itemId); return { ...line, laborValue: item ? defaultLabor(item, nextCurrency) : "0" }; })); }}><option value="YER">YER — ريال يمني</option><option value="SAR">SAR — ريال سعودي</option><option value="USD">USD — دولار أمريكي</option></select></label>
+            <label className="gold-field">عملة الفاتورة<select className="gold-form-input" value={saleCurrency} disabled={saleLines.length>0||salePayments.length>0} onChange={e => setSaleCurrency(e.target.value)}><option value="YER">YER — ريال يمني</option><option value="SAR">SAR — ريال سعودي</option><option value="USD">USD — دولار أمريكي</option></select></label>
             <label className="gold-field">ملاحظات الفاتورة<input className="gold-form-input" value={saleNotes} onChange={e => setSaleNotes(e.target.value)} placeholder="اختياري"/></label>
           </div>
 
@@ -519,12 +528,14 @@ export default function GoldSales() {
               <div className="mb-3 flex items-start justify-between gap-2"><div><div className="font-bold text-sm">{item?.name || "قطعة"}</div><div className="mt-1 text-[10px] gold-muted">{item?.item_code} · {item?.karat?.name} · {weight(item?.net_gold_weight)} جم صافي · {item?.location?.name || "غير محدد"}</div></div><button type="button" className="gold-icon-button" title="حذف القطعة" onClick={() => setSaleLines(current => current.filter(x => x.itemId !== line.itemId))}><Trash2 size={14}/></button></div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5">
                 <label className="gold-field">المصنعية {item?.labor_mode === "per_gram" ? "للجرام" : "للقطعة"} ({saleCurrency})<input className="gold-form-input" type="number" min="0" step={item?.labor_mode === "per_gram" ? "0.0001" : "0.01"} value={line.laborValue} onChange={e => updateSaleLine(line.itemId,"laborValue",e.target.value)}/></label>
-                <label className="gold-field">قيمة الأحجار<input className="gold-form-input" type="number" min="0" step="0.01" value={line.stoneAmount} onChange={e => updateSaleLine(line.itemId,"stoneAmount",e.target.value)}/></label>
-                <label className="gold-field">الخصم<input className="gold-form-input" type="number" min="0" step="0.01" value={line.discountAmount} onChange={e => updateSaleLine(line.itemId,"discountAmount",e.target.value)}/></label>
+                <label className="gold-field">قيمة الأحجار ({saleCurrency})<input className="gold-form-input" type="number" min="0" step="0.01" value={line.stoneAmount} onChange={e => updateSaleLine(line.itemId,"stoneAmount",e.target.value)}/></label>
+                <label className="gold-field">نوع الخصم<select className="gold-form-input" value={line.discountMode} onChange={e=>setSaleLines(old=>old.map(l=>l.itemId===line.itemId?{...l,discountMode:e.target.value==="percent"?"percent":"amount",discountAmount:"0"}:l))}><option value="amount">مبلغ ({saleCurrency})</option><option value="percent">نسبة %</option></select></label>
+                <label className="gold-field">الخصم {line.discountMode==="percent"?"%":saleCurrency}<input className="gold-form-input" type="number" min="0" max={line.discountMode==="percent"?100:undefined} step={line.discountMode==="percent"?"0.0001":"0.01"} value={line.discountAmount} onChange={e=>updateSaleLine(line.itemId,"discountAmount",e.target.value)}/></label>
                 <label className="gold-field">الضريبة %<input className="gold-form-input" type="number" min="0" max="100" step="0.0001" value={line.taxRate} onChange={e => updateSaleLine(line.itemId,"taxRate",e.target.value)}/></label>
-                <div className="rounded-lg border p-2" style={{borderColor:"var(--gold-border)"}}><div className="text-[10px] gold-muted">سعر الجرام</div><div className="mt-1 font-bold tabular-nums">{money(priceMap.get((item?.karat_id || "") + "|" + saleCurrency)?.sell_price_per_gram)} <small>{saleCurrency}</small></div></div>
+                <div className="rounded-lg border p-2" style={{borderColor:"var(--gold-border)"}}><div className="text-[10px] gold-muted">سعر الجرام</div><div className="mt-1 font-bold tabular-nums">{priceMap.get((item?.karat_id || "") + "|" + saleCurrency)?money(priceMap.get((item?.karat_id || "") + "|" + saleCurrency)?.sell_price_per_gram):"غير محدد"} <small>{saleCurrency}</small></div></div>
               </div>
-              {quote ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[10px] gold-muted" style={{borderColor:"var(--gold-border)"}}><span>قيمة الذهب: {money(quote.goldValue)}</span><span>المصنعية: {money(quote.laborValue)}</span><span>الأحجار: {money(quote.stoneValue)}</span><span>الخصم: {money(quote.discount)}</span><strong className="text-sm gold-accent">الإجمالي: {money(quote.total)} {saleCurrency}</strong></div> : <div className="mt-3 rounded-lg bg-amber-50 p-2 text-[10px] text-amber-800">لا يوجد سعر بيع معتمد لهذا العيار بعملة {saleCurrency} أو توجد قيمة غير صحيحة.</div>}
+              {item&&<div className="mt-2 text-xs gold-muted">تكلفة الشراء المسجلة (داخلية): {money(item.purchase_cost)} {item.currency_code} · المصنعية المسجلة: {item.labor_value} {item.currency_code}</div>}
+              {quote ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[10px] gold-muted" style={{borderColor:"var(--gold-border)"}}><span>قيمة الذهب: {money(quote.goldValue)} {saleCurrency}</span><span>المصنعية: {money(quote.laborValue)} {saleCurrency}</span><span>الأحجار: {money(quote.stoneValue)} {saleCurrency}</span><span>قبل الخصم: {money(Number(quote.goldValue)+Number(quote.laborValue)+Number(quote.stoneValue))} {saleCurrency}</span><span>الخصم: {money(quote.discount)} {saleCurrency}</span><span>الضريبة: {money(quote.taxValue)} {saleCurrency}</span><strong className="text-sm gold-accent">السعر النهائي: {money(quote.total)} {saleCurrency}</strong></div> : <div className="mt-3 rounded-lg bg-amber-50 p-2 text-[10px] text-amber-800">{pricesQuery.isFetching?"جارٍ جلب سعر البيع...":!priceMap.get((item?.karat_id||"")+"|"+saleCurrency)?"لا يوجد سعر بيع معتمد لهذا العيار بعملة "+saleCurrency+". حدّث أسعار الذهب أولاً.":"راجع المصنعية والخصم والضريبة والعملة؛ توجد قيمة غير صحيحة."}</div>}
             </div>)}</div>}
           </div>
 
@@ -544,9 +555,10 @@ export default function GoldSales() {
         </form>
       </section>}
 
+      {lastSavedId&&<div role="status" className="rounded-xl border border-emerald-500/50 bg-emerald-50 text-emerald-800 p-3 text-sm">تم حفظ الفاتورة. {salesQuery.isFetching?"جارٍ تحديث السجل...":"راجع المسودة في سجل الفواتير أدناه."}</div>}
       <div className="gold-panel overflow-hidden">
         <div className="border-b p-4" style={{borderColor:"var(--gold-border)"}}><h3 className="font-bold">سجل فواتير الذهب</h3><p className="mt-1 text-xs gold-muted">الأسعار والأوزان المعروضة هي لقطات الفاتورة وقت إنشائها.</p></div>
-        {salesQuery.isLoading ? <div className="p-10 text-center gold-muted"><Loader2 className="mx-auto mb-2 animate-spin"/>جارٍ تحميل الفواتير...</div> : salesQuery.isError ? <div className="p-5 text-sm text-red-600">{(salesQuery.error as Error).message}</div> : (salesQuery.data || []).length === 0 ? <div className="p-10 text-center text-sm gold-muted">لا توجد فواتير ذهب حتى الآن.</div> : <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-sm"><thead><tr className="text-right text-[11px] gold-muted" style={{background:"var(--gold-surface-muted)"}}>{["رقم الفاتورة","التاريخ","العميل","القطع","الإجمالي","المدفوع","المتبقي","الحالة","الإجراء"].map(h => <th key={h} className="px-3 py-3 font-semibold">{h}</th>)}</tr></thead><tbody>{(salesQuery.data || []).map((row: AnyRow) => <tr key={row.id} className="border-t" style={{borderColor:"var(--gold-border)"}}><td className="px-3 py-3 font-semibold">{row.invoice_number}</td><td className="px-3 py-3 text-xs gold-muted">{dateLabel(row.sale_date)}</td><td className="px-3 py-3 text-xs">{row.customer?.name || "عميل نقدي"}</td><td className="px-3 py-3 text-xs"><div>{row.lines?.length || 0} قطعة</div><details className="mt-1"><summary className="cursor-pointer text-[10px] gold-accent">عرض التفاصيل</summary><div className="mt-2 space-y-1 text-[10px] gold-muted">{(row.lines || []).map((line: AnyRow) => <div key={line.id}>{line.item_code_snapshot} — {line.item_name_snapshot} · {weight(line.net_gold_weight)} جم · سعر الجرام {money(line.price_per_gram)} {row.currency_code} · {line.price_branch_id ? "سعر الفرع" : "السعر العام"} · {dateLabel(line.price_effective_at)} · {money(line.line_total)} {row.currency_code}</div>)}{(row.payments || []).length ? <div className="mt-2 border-t pt-2" style={{borderColor:"var(--gold-border)"}}>الدفعات: {(row.payments || []).map((payment: AnyRow) => PAYMENT_LABELS[payment.payment_method] + " " + money(payment.amount)).join(" · ")}</div> : null}</div></details></td><td className="px-3 py-3 font-bold tabular-nums"><div>{money(row.total_amount)} <small>{row.currency_code}</small></div>{Number(row.returned_amount) > 0 ? <div className="mt-1 text-[10px] font-normal text-red-600">مرتجع: {money(row.returned_amount)}</div> : null}</td><td className="px-3 py-3 tabular-nums text-emerald-700">{money(row.paid_amount)}</td><td className="px-3 py-3 tabular-nums">{money(row.due_amount)}</td><td className="px-3 py-3"><span className={"rounded-full border px-2 py-1 text-[10px] " + statusClass(row.status)}>{STATUS_LABELS[row.status]}</span></td><td className="px-3 py-3">{row.status === "draft" ? <div className="flex gap-1"><button type="button" className="gold-primary-button !min-h-8 !px-2 !py-1 text-[10px]" disabled={confirmSale.isPending} onClick={() => confirmSale.mutate(row.id)}><CheckCircle2 size={13}/> تأكيد</button><button type="button" className="gold-secondary-button !min-h-8 !px-2 !py-1 text-[10px]" disabled={cancelSale.isPending} onClick={() => cancelSale.mutate(row.id)}><XCircle size={13}/> إلغاء</button></div> : <span className="text-[10px] gold-muted">{row.confirmed_at ? dateLabel(row.confirmed_at) : "—"}</span>}</td></tr>)}</tbody></table></div>}
+        {salesQuery.isLoading ? <div className="p-10 text-center gold-muted"><Loader2 className="mx-auto mb-2 animate-spin"/>جارٍ تحميل الفواتير...</div> : salesQuery.isError ? <div className="p-5 text-sm text-red-600">{(salesQuery.error as Error).message}</div> : (salesQuery.data || []).length === 0 ? <div className="p-10 text-center text-sm gold-muted">لا توجد فواتير ذهب حتى الآن.</div> : <><div className="grid gap-3 p-3 md:hidden">{(salesQuery.data||[]).map((row:AnyRow)=><article id={"gold-sale-mobile-"+row.id} key={row.id} className={"rounded-lg border p-3 space-y-2 "+(lastSavedId===row.id?"bg-emerald-500/10":"")} style={{borderColor:"var(--gold-border)"}}><div className="flex justify-between gap-2"><strong className="text-sm break-all">{row.invoice_number}</strong><span className={"shrink-0 rounded-full border px-2 py-1 text-xs "+statusClass(row.status)}>{STATUS_LABELS[row.status]}</span></div><div className="text-xs gold-muted">{dateLabel(row.sale_date)} · {row.customer?.name||"عميل نقدي"}</div><div className="flex justify-between"><span>الإجمالي</span><strong>{money(row.total_amount)} {row.currency_code}</strong></div><div className="flex justify-between text-xs"><span>المدفوع: {money(row.paid_amount)}</span><span>المتبقي: {money(row.due_amount)}</span></div><details><summary className="cursor-pointer gold-accent text-xs">تفاصيل القطع ({row.lines?.length||0})</summary>{(row.lines||[]).map((l:AnyRow)=><div key={l.id} className="text-xs py-1">{l.item_name_snapshot} · {weight(l.net_gold_weight)} جم · {money(l.line_total)} {row.currency_code}</div>)}</details><div className="flex flex-wrap gap-2">{row.status==="draft"?<><button type="button" className="gold-primary-button" disabled={confirmSale.isPending||cancelSale.isPending} onClick={()=>confirmSale.mutate(row.id)}>تأكيد</button><button type="button" className="gold-secondary-button" disabled={confirmSale.isPending||cancelSale.isPending} onClick={()=>cancelSale.mutate(row.id)}>إلغاء</button></>:row.status==="confirmed"?<button type="button" className="gold-secondary-button" onClick={()=>printGoldSale(row,activeBranch.name)}><Printer size={14}/> طباعة / PDF</button>:null}</div></article>)}</div><div className="hidden md:block overflow-x-auto"><table className="w-full min-w-[1050px] text-sm"><thead><tr className="text-right text-[11px] gold-muted" style={{background:"var(--gold-surface-muted)"}}>{["رقم الفاتورة","التاريخ","العميل","القطع","الإجمالي","المدفوع","المتبقي","الحالة","الإجراء"].map(h => <th key={h} className="px-3 py-3 font-semibold">{h}</th>)}</tr></thead><tbody>{(salesQuery.data || []).map((row: AnyRow) => <tr id={"gold-sale-"+row.id} key={row.id} className={"border-t "+(lastSavedId===row.id?"bg-emerald-500/10":"")} style={{borderColor:"var(--gold-border)"}}><td className="px-3 py-3 font-semibold">{row.invoice_number}</td><td className="px-3 py-3 text-xs gold-muted">{dateLabel(row.sale_date)}</td><td className="px-3 py-3 text-xs">{row.customer?.name || "عميل نقدي"}</td><td className="px-3 py-3 text-xs"><div>{row.lines?.length || 0} قطعة</div><details className="mt-1"><summary className="cursor-pointer text-[10px] gold-accent">عرض التفاصيل</summary><div className="mt-2 space-y-1 text-[10px] gold-muted">{(row.lines || []).map((line: AnyRow) => <div key={line.id}>{line.item_code_snapshot} — {line.item_name_snapshot} · {weight(line.net_gold_weight)} جم · سعر الجرام {money(line.price_per_gram)} {row.currency_code} · {line.price_branch_id ? "سعر الفرع" : "السعر العام"} · {dateLabel(line.price_effective_at)} · {money(line.line_total)} {row.currency_code}</div>)}{(row.payments || []).length ? <div className="mt-2 border-t pt-2" style={{borderColor:"var(--gold-border)"}}>الدفعات: {(row.payments || []).map((payment: AnyRow) => PAYMENT_LABELS[payment.payment_method] + " " + money(payment.amount)).join(" · ")}</div> : null}</div></details></td><td className="px-3 py-3 font-bold tabular-nums"><div>{money(row.total_amount)} <small>{row.currency_code}</small></div>{Number(row.returned_amount) > 0 ? <div className="mt-1 text-[10px] font-normal text-red-600">مرتجع: {money(row.returned_amount)}</div> : null}</td><td className="px-3 py-3 tabular-nums text-emerald-700">{money(row.paid_amount)}</td><td className="px-3 py-3 tabular-nums">{money(row.due_amount)}</td><td className="px-3 py-3"><span className={"rounded-full border px-2 py-1 text-[10px] " + statusClass(row.status)}>{STATUS_LABELS[row.status]}</span></td><td className="px-3 py-3">{row.status === "draft" ? <div className="flex gap-1"><button type="button" className="gold-primary-button !min-h-8 !px-2 !py-1 text-[10px]" disabled={confirmSale.isPending} onClick={() => confirmSale.mutate(row.id)}><CheckCircle2 size={13}/> تأكيد</button><button type="button" className="gold-secondary-button !min-h-8 !px-2 !py-1 text-[10px]" disabled={cancelSale.isPending} onClick={() => cancelSale.mutate(row.id)}><XCircle size={13}/> إلغاء</button></div> : row.status==="confirmed"?<button type="button" className="gold-secondary-button whitespace-nowrap" onClick={()=>printGoldSale(row,activeBranch.name)}><Printer size={14}/> طباعة / PDF</button>:<span className="text-[10px] gold-muted">—</span>}</td></tr>)}</tbody></table></div></>}
       </div>
     </section>}
 
@@ -585,6 +597,6 @@ export default function GoldSales() {
       </div>
     </section>}
 
-    <div className="flex flex-wrap items-center gap-2 text-[10px] gold-muted"><ShieldCheck size={13} className="gold-accent"/><span>الأسعار والوزن محفوظة كلقطة غير قابلة للتغيير، والتأكيد يسجل حركة المخزون والتحصيل أو الاسترداد داخل معاملة واحدة.</span><span className="mr-2">·</span><span>الترحيل المحاسبي وربط أرصدة الصناديق بالنظام المالي يأتي في مرحلة التكامل المالي.</span></div>
+    <div className="flex flex-wrap items-center gap-2 text-[10px] gold-muted"><ShieldCheck size={13} className="gold-accent"/><span>الأسعار والوزن محفوظة كلقطة غير قابلة للتغيير، والتأكيد يسجل حركة المخزون والتحصيل أو الاسترداد داخل معاملة واحدة.</span><span className="mr-2">·</span><span>الطباعة تعتمد على بيانات الفاتورة المحفوظة، ولا تعيد احتساب الأسعار.</span></div>
   </div>;
 }
