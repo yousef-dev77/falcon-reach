@@ -1,0 +1,73 @@
+name: Falcon Gold first owner setup
+on:
+  push:
+    branches: [feature/gold-erp]
+    paths:
+      - '.github/workflows/falcon-gold-first-owner.yml'
+permissions:
+  contents: read
+concurrency:
+  group: falcon-gold-test-database
+  cancel-in-progress: false
+jobs:
+  bootstrap:
+    if: contains(github.event.head_commit.message, '[bootstrap-gold-test-owner]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Assign confirmed first test user to Gold test branch
+        env:
+          DB_URL: ${{ secrets.FALCON_GOLD_TEST_DB_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DB_URL" ]]; then echo "Missing test database secret"; exit 1; fi
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          DO $bootstrap$
+          DECLARE
+            _user uuid;
+            _branch uuid;
+          BEGIN
+            IF (SELECT count(*) FROM auth.users) <> 1 THEN
+              RAISE EXCEPTION 'Expected exactly one initial test user; no changes made';
+            END IF;
+            SELECT id INTO _user FROM auth.users
+            WHERE email_confirmed_at IS NOT NULL
+            AND encode(sha256(convert_to(lower(email),'UTF8')),'hex') = '7932b2e116b076a54f452848eaabd5857f61bd957fe8a218faf216f24c9885bb';
+            IF _user IS NULL THEN
+              RAISE EXCEPTION 'Expected confirmed test account was not found; no changes made';
+            END IF;
+            IF EXISTS (SELECT 1 FROM public.gold_items) OR EXISTS (SELECT 1 FROM public.gold_sales)
+               OR EXISTS (SELECT 1 FROM public.gold_user_access WHERE user_id <> _user)
+               OR EXISTS (SELECT 1 FROM public.branches WHERE code <> 'GOLD-TEST') THEN
+              RAISE EXCEPTION 'Target is not the expected isolated empty Gold test environment';
+            END IF;
+            INSERT INTO public.branches(code,name,is_active)
+            VALUES ('GOLD-TEST','فرع الذهب التجريبي',true)
+            ON CONFLICT (code) DO NOTHING;
+            SELECT id INTO STRICT _branch FROM public.branches WHERE code='GOLD-TEST' AND is_active;
+            INSERT INTO public.user_branch_assignments(user_id,branch_id,is_primary)
+            VALUES (_user,_branch,true)
+            ON CONFLICT (user_id,branch_id) DO UPDATE SET is_primary=true;
+            INSERT INTO public.gold_user_access(user_id,branch_id,access_role,is_active)
+            VALUES (_user,_branch,'owner',true)
+            ON CONFLICT DO NOTHING;
+            UPDATE public.gold_user_access SET is_active=true
+            WHERE user_id=_user AND branch_id=_branch AND access_role='owner';
+            INSERT INTO public.gold_locations(branch_id,location_code,name,location_type,created_by)
+            VALUES (_branch,'SAFE','الخزنة الرئيسية','safe',_user),
+                   (_branch,'SHOWCASE','واجهة العرض','showcase',_user)
+            ON CONFLICT (branch_id,location_code) DO NOTHING;
+            PERFORM set_config('request.jwt.claim.sub',_user::text,true);
+            IF public.gold_has_access() IS DISTINCT FROM true OR
+               public.gold_has_role(ARRAY['owner']::text[],_branch) IS DISTINCT FROM true THEN
+              RAISE EXCEPTION 'Gold owner authorization verification failed';
+            END IF;
+          END;
+          $bootstrap$;
+          COMMIT;
+          SELECT 'Gold test owner, branch and storage locations configured' AS result;
+          SQL

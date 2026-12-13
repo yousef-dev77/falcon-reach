@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -197,7 +197,7 @@ export default function Auth() {
 
     setLoading(true);
     try {
-      const redirectUrl = `${window.location.origin}/`;
+      const redirectUrl = `${window.location.origin}${import.meta.env.BASE_URL}`;
       const normalizedEmail = normalizeEmail(email);
       const { data, error } = await supabase.auth.signUp({
         email: normalizedEmail,
@@ -522,6 +522,15 @@ export default function Auth() {
           )}
         </CardContent>
       </Card>
+      <div className="mt-5 text-center">
+        <Link
+          to="/gold/login"
+          className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-500/10 dark:text-amber-400"
+        >
+          <span aria-hidden="true">✦</span>
+          الدخول إلى نظام Falcon Gold للذهب والمجوهرات
+        </Link>
+      </div>
     </div>
   );
 }

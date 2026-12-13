@@ -1,8 +1,10 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import GoldArabicValidation from "@/components/gold/GoldArabicValidation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { useEffect, type ReactNode } from "react";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { DashboardLayout } from "./components/DashboardLayout";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ConnectionProvider } from "./contexts/ConnectionContext";
@@ -17,6 +19,11 @@ import ReportBuilder from "./pages/ReportBuilder";
 import NotFound from "./pages/NotFound";
 import SessionSelector from "./pages/SessionSelector";
 import AppLauncher from "./pages/AppLauncher";
+import GoldLogin from "./pages/gold/GoldLogin";
+import GoldPlatformAdmin from "./pages/gold/GoldPlatformAdmin";
+import GoldProtectedRoute from "./components/gold/GoldProtectedRoute";
+import GoldLayout from "./components/gold/GoldLayout";
+import GoldWorkspace from "./pages/gold/GoldWorkspace";
 
 // Finance Pages
 import Accounts from "./pages/finance/Accounts";
@@ -123,17 +130,50 @@ import HRMyPortal from "./pages/hr/MyPortal";
 
 const queryClient = new QueryClient();
 
+function DocumentBrand() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const gold = pathname === "/gold" || pathname.startsWith("/gold/");
+    document.title = pathname === "/admin" || pathname.startsWith("/admin/") ? "Falcon Gold Admin | إدارة المحلات" : gold
+      ? "Falcon Gold | نظام إدارة الذهب والمجوهرات"
+      : "Falcon ERP | نظام إدارة متكامل";
+  }, [pathname]);
+  return null;
+}
+
+// Platform administration has its own authorization and does not need
+// branch/fiscal sessions or the ERP connection polling during sign-in.
+function WorkspaceProviders({children}:{children:ReactNode}) {
+  const {pathname}=useLocation();
+  if(pathname==="/admin"||pathname.startsWith("/admin/"))return <>{children}</>;
+  return <ConnectionProvider><BranchProvider>{children}</BranchProvider></ConnectionProvider>;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
-      <Sonner />
-      <BrowserRouter>
+      <Sonner position="top-center" richColors closeButton dir="rtl" duration={5000} />
+      <GoldArabicValidation />
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <DocumentBrand />
         <AuthProvider>
-          <ConnectionProvider>
-            <BranchProvider>
+          <WorkspaceProviders>
               <Routes>
               <Route path="/auth" element={<Auth />} />
+              {/* Falcon Gold has a separate sign-in entry and isolated workspace. */}
+              <Route path="/gold/login" element={<GoldLogin />} />
+              <Route path="/admin/*" element={<GoldPlatformAdmin />} />
+              <Route
+                path="/gold/*"
+                element={
+                  <GoldProtectedRoute>
+                    <GoldLayout>
+                      <GoldWorkspace />
+                    </GoldLayout>
+                  </GoldProtectedRoute>
+                }
+              />
               <Route path="/session" element={<ProtectedRoute><SessionSelector /></ProtectedRoute>} />
               <Route path="/setup" element={<ProtectedRoute><SetupWizard /></ProtectedRoute>} />
               <Route path="/" element={<ProtectedRoute><DashboardLayout><Index /></DashboardLayout></ProtectedRoute>} />
@@ -247,8 +287,7 @@ const App = () => (
               
               <Route path="*" element={<NotFound />} />
               </Routes>
-            </BranchProvider>
-          </ConnectionProvider>
+          </WorkspaceProviders>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

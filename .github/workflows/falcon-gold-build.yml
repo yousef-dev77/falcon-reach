@@ -1,0 +1,44 @@
+name: Falcon Gold build verification
+
+on:
+  push:
+    branches:
+      - feature/gold-erp
+      - feature/gold-staff
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check independent dependencies
+        run: |
+          if git grep -inE 'lovable|gpt-engineer|gptengineer|previewAuthStorage' -- src index.html vite.config.ts package.json package-lock.json drizzle.config.ts; then exit 1; fi
+      - name: TypeScript check
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Build application
+        run: npm run build
+      - name: Verify preview build and routes
+        env:
+          VITE_SUPABASE_URL: https://example.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: build-test-placeholder
+        run: |
+          npm run build -- --mode pages
+          node scripts/pages-routes.mjs
+          test -f dist/gold/login/index.html
+          test -f dist/404.html
+          grep -q '/falcon-reach/assets/' dist/index.html

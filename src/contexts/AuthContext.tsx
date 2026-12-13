@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
@@ -18,16 +19,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     let mounted = true;
     let resolved = false;
+    let currentUserId: string | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const applySession = (session: Session | null) => {
       if (!mounted) return;
       resolved = true;
       if (timeoutId) clearTimeout(timeoutId);
+      const nextUserId = session?.user.id ?? null;
+      if (nextUserId !== currentUserId) {
+        // Clear previous identity data, including in-flight queries and mutation cache.
+        queryClient.clear();
+        currentUserId = nextUserId;
+      }
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
@@ -54,6 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (mounted) {
           resolved = true;
           if (timeoutId) clearTimeout(timeoutId);
+          queryClient.clear();
+          currentUserId = null;
           setSession(null);
           setUser(null);
           setLoading(false);
@@ -65,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(timeoutId);
       subscription.unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
   const signOut = async () => {
     try {
