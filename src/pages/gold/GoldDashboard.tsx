@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useGoldSetup } from "./GoldSetup";
+import { useGoldNavigation } from "@/components/gold/useGoldNavigation";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpLeft, BarChart3, CircleDollarSign,
-  Gem, Hammer, Package, Plus, Scale, ShoppingCart, Wallet
+  ArrowDownLeft, ArrowLeftRight, Zap, CircleDollarSign,
+  Gem, Hammer, Package, Scale, ShoppingCart, Wallet
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranch } from "@/contexts/BranchContext";
@@ -29,6 +30,7 @@ export default function GoldDashboard() {
   const { activeBranch, userBranches, isLoading: branchesLoading } = useBranch();
 
   const setup = useGoldSetup(activeBranch?.id);
+  const {canView,canCreate,isLoading:permissionsLoading,isError:permissionsError}=useGoldNavigation();
 
   const itemsQuery = useQuery({
     queryKey: ["gold-dashboard-items", activeBranch?.id],
@@ -91,6 +93,14 @@ export default function GoldDashboard() {
 
   const isLoading = branchesLoading || itemsQuery.isLoading || karatsQuery.isLoading || pricesQuery.isLoading;
   const hasBranch = !!activeBranch?.id;
+  const quickActions = [
+    { title:"فاتورة بيع", path:"/gold/sales", icon:ShoppingCart, create:true, primary:true },
+    { title:"إضافة قطعة", path:"/gold/inventory", icon:Gem, create:true },
+    { title:"شراء كسر", path:"/gold/purchases", icon:ArrowDownLeft, create:true },
+    { title:"استبدال", path:"/gold/exchanges", icon:ArrowLeftRight, create:true },
+    { title:"تحديث الأسعار", path:"/gold/prices", icon:CircleDollarSign, create:true },
+    { title:"كشف حساب", path:"/gold/partners", icon:Wallet, create:false },
+  ].filter(action=>hasBranch&&!permissionsLoading&&!permissionsError&&(action.create?canCreate(action.path):canView(action.path)));
 
   return (
     <div className="space-y-6">
@@ -104,11 +114,21 @@ export default function GoldDashboard() {
             نظرة تشغيلية على القطع والأوزان وأسعار العيارات في الفرع المحدد.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to="/gold/inventory" className="gold-primary-button"><Plus size={16} /> إضافة قطعة</Link>
-          <Link to="/gold/prices" className="gold-secondary-button"><CircleDollarSign size={16} /> تحديث الأسعار</Link>
-        </div>
       </div>
+
+      {quickActions.length>0&&<section className="gold-panel p-3 sm:p-5" aria-label="العمليات السريعة">
+        <div className="flex items-center justify-between gap-3">
+          <div><h2 className="font-bold">العمليات السريعة</h2><p className="mt-1 text-xs gold-muted">ابدأ عملياتك اليومية مباشرة.</p></div>
+          <Zap size={20} className="gold-accent"/>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2 xl:grid-cols-6 xl:gap-3">
+          {quickActions.map(action=><Link key={action.path} to={action.path+(action.create?"?action=new":"")}
+            className={(action.primary?"gold-primary-button":"gold-secondary-button")+" !min-h-[74px] !px-1.5 !py-2 flex-col justify-center text-center !text-xs sm:!text-sm leading-snug min-w-0"}>
+            <action.icon size={22} className={action.primary?"shrink-0":"gold-accent shrink-0"}/>
+            <span>{action.title}</span>
+          </Link>)}
+        </div>
+      </section>}
 
       {!branchesLoading && userBranches.length === 0 && (
         <div className="gold-panel p-5">
@@ -131,10 +151,10 @@ export default function GoldDashboard() {
         </div>
       )}
 
-      {hasBranch && !setup.isLoading && !setup.isError && !setup.data && (
+      {hasBranch && canView("/gold/settings") && !setup.isLoading && !setup.isError && !setup.data && (
         <section className="gold-panel p-5 flex flex-wrap gap-3 items-center justify-between"><div><h2 className="font-bold">جهّز محلك لأول مرة</h2><p className="text-sm gold-muted">إنشاء الحسابات والصندوق تلقائياً، دون خبرة محاسبية.</p></div><Link className="gold-primary-button" to="/gold/settings">بدء التهيئة</Link></section>
       )}
-      {hasBranch && setup.data && <section className="gold-panel p-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">أموالي وأرباحي</h2><p className="text-sm gold-muted">تفعيل الحسابات التلقائية ومتابعة المبيعات والمصروفات المسجلة.</p></div><Link className="gold-primary-button" to="/gold/finance">فتح إدارة الأموال</Link></section>}
+      {hasBranch && canView("/gold/finance") && setup.data && <section className="gold-panel p-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">أموالي وأرباحي</h2><p className="text-sm gold-muted">تفعيل الحسابات التلقائية ومتابعة المبيعات والمصروفات المسجلة.</p></div><Link className="gold-primary-button" to="/gold/finance">فتح إدارة الأموال</Link></section>}
       {hasBranch && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -241,30 +261,7 @@ export default function GoldDashboard() {
             </section>
           </div>
 
-          <section className="gold-panel p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-bold">العمليات السريعة</h2>
-                <p className="mt-1 text-xs gold-muted">اختصارات لأكثر العمليات استخداماً في المحل.</p>
-              </div>
-              <BarChart3 size={20} className="gold-accent" />
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-              {[
-                { title: "إدارة القطع", path: "/gold/inventory", icon: Gem },
-                { title: "فاتورة بيع", path: "/gold/sales", icon: ShoppingCart },
-                { title: "شراء كسر", path: "/gold/purchases", icon: ArrowDownLeft },
-                { title: "استبدال", path: "/gold/exchanges", icon: ArrowLeftRight },
-                { title: "حركة الذهب", path: "/gold/stock", icon: ArrowUpLeft },
-                { title: "كشف الحساب", path: "/gold/partners", icon: Wallet },
-              ].map((action) => (
-                <Link key={action.path} to={action.path} className="gold-secondary-button min-h-[76px] flex-col">
-                  <action.icon size={20} className="gold-accent" />
-                  <span>{action.title}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+
 
           <div className="text-[11px] gold-muted">
             إجمالي القطع غير المباعة: {isLoading ? "..." : activeItems.length} قطعة. جميع الأرقام مستخرجة من بيانات الفرع الفعلية وليست بيانات تجريبية.
