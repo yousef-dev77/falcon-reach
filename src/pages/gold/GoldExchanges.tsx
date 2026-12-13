@@ -49,10 +49,10 @@ function defaultLabor(item: AnyRow, currency: string) {
   return item.labor_mode === "fixed_piece" ? Number(raw).toFixed(2) : raw;
 }
 
-export default function GoldExchanges() {
+export default function GoldExchanges({openCreate=false}:{openCreate?:boolean}={}) {
   const qc = useQueryClient();
   const { activeBranch, isLoading: branchLoading } = useBranch();
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(openCreate);
   const [exchangeDate, setExchangeDate] = useState(new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState("YER");
   const [locationId, setLocationId] = useState("");
