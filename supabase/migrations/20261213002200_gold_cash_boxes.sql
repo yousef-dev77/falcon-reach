@@ -21,7 +21,7 @@ BEGIN
    RAISE EXCEPTION 'يوجد صندوق بهذا الاسم في المحل' USING ERRCODE='23505';
   END IF;
   INSERT INTO public.cash_boxes(code,name,branch_id,account_id,opening_balance,current_balance,is_active)
-  VALUES('G-'||replace(_branch::text,'-','')||'-CASH-'||replace(gen_random_uuid()::text,'-',''),box_name,_branch,cash_account,0,0,true)
+  VALUES('G-'||replace(gen_random_uuid()::text,'-','')||'-CASH',box_name,_branch,cash_account,0,0,true)
   RETURNING id INTO result;
  ELSIF _action='default' THEN
   SELECT id INTO result FROM public.cash_boxes WHERE id=_box AND branch_id=_branch AND account_id=cash_account AND is_active FOR UPDATE;
