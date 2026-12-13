@@ -1,3 +1,6 @@
+import GoldCashBoxes from "@/components/gold/GoldCashBoxes";
+import {useGoldSetup} from "@/components/gold/useGoldSetup";
+export {useGoldSetup} from "@/components/gold/useGoldSetup";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Settings, Wallet, Loader2, ChevronDown } from "lucide-react";
@@ -7,15 +10,9 @@ import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { useGoldNavigation } from "@/components/gold/useGoldNavigation";
 
-type Setup = { id:string; shop_name:string; reporting_currency:string; default_cash_box_id:string };
+
 type Account = {display_code:string;account_name:string;account_type:string;parent_code:string|null};
 const currencies=[["YER","الريال اليمني"],["SAR","الريال السعودي"],["USD","الدولار الأمريكي"],["AED","الدرهم الإماراتي"]];
-export function useGoldSetup(branch?:string){
- return useQuery({queryKey:["gold-shop-setup",branch],enabled:!!branch,queryFn:async()=>{
-  const {data,error}=await (supabase as any).from("gold_shop_settings").select("id,shop_name,reporting_currency,default_cash_box_id").eq("branch_id",branch).maybeSingle();
-  if(error)throw error;return data as Setup|null;
- }});
-}
 function SetupForm({branch,branchName}:{branch:string;branchName:string}){
  const qc=useQueryClient();
  const {refreshBranches}=useBranch();
@@ -71,6 +68,7 @@ export default function GoldSetup(){
    {!branch?<div className="gold-panel p-5">اختر الفرع أولاً.</div>:setup.isLoading?<div className="gold-panel p-5">جارٍ تحميل الإعدادات...</div>:setup.isError?<div className="gold-panel p-5 text-red-500">{(setup.error as Error).message}</div>:!setup.data?<SetupForm key={branch} branch={branch} branchName={activeBranch!.name}/>:<>
     <section className="gold-panel p-5 space-y-3"><div className="flex items-center gap-2 text-emerald-600"><CheckCircle2 size={20}/><h2 className="font-bold">تم تجهيز {setup.data.shop_name}</h2></div><p className="text-sm gold-muted">عملة العرض المحددة: {setup.data.reporting_currency}</p><div className="flex gap-2 items-center"><Wallet size={18} className="gold-accent"/> صندوق الذهب الرئيسي جاهز للاختيار في عمليات البيع والشراء.</div><p className="text-xs gold-muted">الربط بالقيود والأرصدة المالية لم يكتمل بعد. هذه الحسابات تأسيسية فقط.</p><Link className="gold-primary-button" to="/gold/dashboard">الانتقال إلى لوحة التحكم</Link></section>
     <RenameShop key={branch+":"+setup.data.shop_name} branch={branch} shopName={setup.data.shop_name}/>
+    <GoldCashBoxes key={branch} branch={branch}/>
     <section className="gold-panel p-4"><button className="flex items-center justify-between w-full font-bold text-sm" onClick={()=>setAdvanced(x=>!x)} aria-expanded={advanced}>الحسابات المتقدمة <ChevronDown size={17}/></button>
      {advanced&&<div className="mt-4 space-y-2">{accounts.isLoading?<p>جارٍ التحميل...</p>:accounts.isError?<p className="text-red-500">{(accounts.error as Error).message}</p>:(accounts.data||[]).map(a=><div key={a.display_code} className={"flex gap-3 items-center border-b py-2 text-sm "+(a.parent_code?"pr-6":"font-bold")} style={{borderColor:"var(--gold-border)"}}><span className="gold-muted tabular-nums">{a.display_code}</span><span>{a.account_name}</span></div>)}</div>}
     </section>
