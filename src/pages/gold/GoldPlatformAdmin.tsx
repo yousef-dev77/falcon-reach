@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import GoldPasswordInput from "@/components/gold/GoldPasswordInput";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +61,7 @@ export default function GoldPlatformAdmin(){
  const manage=useMutation({mutationFn:async({shop,action}:{shop:Shop;action:string})=>{
   if(action==="activate"&&!shop.activation_reviewed){const {error:reviewError}=await (supabase as any).rpc("gold_platform_review_activation",{_tenant:shop.id});if(reviewError)throw reviewError;}
   const {error}=await (supabase as any).rpc("gold_platform_manage_subscription",{_tenant:shop.id,_action:action,_days:action==="renew"?Number(days[shop.id]||30):null});if(error)throw error;
- },onSuccess:()=>{setConfirm(null);setNotice("تم تحديث حالة المحل.");qc.invalidateQueries({queryKey:["gold-platform-shops"]});qc.invalidateQueries({queryKey:["gold-platform-events"]});},onError:(e:any)=>{setConfirm(null);setNotice(e.message||"تعذر تحديث الاشتراك.");}});
+ },onSuccess:()=>{setConfirm(null);setNotice("تم تحديث حالة المحل.");toast.success("تم تحديث حالة المحل.");qc.invalidateQueries({queryKey:["gold-platform-shops"]});qc.invalidateQueries({queryKey:["gold-platform-events"]});},onError:(e:any)=>{setConfirm(null);setNotice(e.message||"تعذر تحديث الاشتراك.");toast.error(e.message||"تعذر تحديث الاشتراك.");}});
  const create=useMutation({mutationFn:async()=>{
   if(!existing&&provisioning.data?.ready!==true)throw new Error("خدمة إنشاء الحسابات ليست جاهزة.");
   if(existing){const {error}=await (supabase as any).rpc("gold_platform_stage_by_email",{_email:ownerEmail.trim(),_name:shopName.trim()});if(error)throw error;return;}
@@ -68,7 +69,7 @@ export default function GoldPlatformAdmin(){
   const response=await fetch("/api/gold-platform-create-shop",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({name:shopName.trim(),email:ownerEmail.trim(),password:ownerPassword})});
   const result=await response.json().catch(()=>({error:"خدمة إنشاء الحساب غير متاحة في هذا النشر."}));
   if(!response.ok)throw new Error(result.error||"تعذر إنشاء الحساب.");
- },onSuccess:()=>{setNotice("تم تجهيز محل مستقل. حدد مدة الاشتراك ثم فعّل الدخول من بطاقة المحل.");setShopName("");setOwnerEmail("");setOwnerPassword("");qc.invalidateQueries({queryKey:["gold-platform-shops"]});},onError:(e:any)=>{setOwnerPassword("");setNotice(e?.message||"تعذر تجهيز المحل.");}});
+ },onSuccess:()=>{setNotice("تم تجهيز محل مستقل. حدد مدة الاشتراك ثم فعّل الدخول من بطاقة المحل.");toast.success("تم تجهيز المحل بنجاح.");setShopName("");setOwnerEmail("");setOwnerPassword("");qc.invalidateQueries({queryKey:["gold-platform-shops"]});},onError:(e:any)=>{setOwnerPassword("");setNotice(e?.message||"تعذر تجهيز المحل.");toast.error(e?.message||"تعذر تجهيز المحل.");}});
  async function login(e:FormEvent){e.preventDefault();setBusy(true);setError("");try{const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error)throw error;setPassword("");}catch{setError("تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.");}finally{setBusy(false);}}
  async function logout(){setBusy(true);setError("");try{const {error}=await supabase.auth.signOut();if(error)throw error;nav("/admin/login",{replace:true});}catch{setError("تعذر تسجيل الخروج.");}finally{setBusy(false);}}
  if(busy&&busyTimedOut)return <div className="gold-login-screen" dir="rtl"><div className="gold-login-card space-y-4"><h1 className="text-xl font-bold">استغرق الاتصال وقتاً أطول من المتوقع</h1><p className="text-sm gold-muted">لم تكتمل عملية المصادقة. أعد تحميل الصفحة للتحقق من الجلسة دون تكرار الطلب.</p><button className="gold-login-submit" onClick={()=>window.location.reload()}>إعادة تحميل الصفحة</button></div></div>;
