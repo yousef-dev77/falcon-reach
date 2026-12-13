@@ -1,3 +1,4 @@
+import { useGoldCashBoxes } from "@/components/gold/useGoldCashBoxes";
 import { FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -131,16 +132,7 @@ export default function GoldSales({openCreate=false}:{openCreate?:boolean}={}) {
     },
   });
 
-  const cashBoxesQuery = useQuery({
-    queryKey: ["gold-sales-cashboxes", activeBranch?.id],
-    enabled: !!activeBranch?.id,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("cash_boxes")
-        .select("id,code,name").eq("branch_id", activeBranch!.id).eq("is_active", true).order("name");
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  const {active:cashBoxes,defaultId:defaultCashBoxId,query:cashBoxesQuery}=useGoldCashBoxes(activeBranch?.id);
 
   const bankAccountsQuery = useQuery({
     queryKey: ["gold-sales-bank-accounts", activeBranch?.id],
@@ -296,7 +288,7 @@ export default function GoldSales({openCreate=false}:{openCreate?:boolean}={}) {
       const payments = salePayments.filter(row => Number(row.amount) > 0).map(row => ({
         payment_method: row.method,
         amount: row.amount,
-        cash_box_id: row.method === "cash" ? row.cashBoxId || null : null,
+        cash_box_id: row.method === "cash" ? row.cashBoxId || defaultCashBoxId || null : null,
         bank_account_id: row.method === "bank_transfer" || row.method === "card" ? row.bankAccountId || null : null,
         reference_number: row.reference || null,
       }));
@@ -369,7 +361,7 @@ export default function GoldSales({openCreate=false}:{openCreate?:boolean}={}) {
       const refunds = returnRefunds.filter(row => Number(row.amount) > 0).map(row => ({
         payment_method: row.method,
         amount: row.amount,
-        cash_box_id: row.method === "cash" ? row.cashBoxId || null : null,
+        cash_box_id: row.method === "cash" ? row.cashBoxId || defaultCashBoxId || null : null,
         bank_account_id: row.method === "bank_transfer" || row.method === "card" ? row.bankAccountId || null : null,
         reference_number: row.reference || null,
       }));
@@ -491,7 +483,7 @@ export default function GoldSales({openCreate=false}:{openCreate?:boolean}={}) {
     {rows.length === 0 ? <div className="rounded-lg border p-3 text-xs gold-muted" style={{borderColor:"var(--gold-border)"}}>لا توجد دفعات مسجلة. يمكن ترك الفاتورة على الحساب إذا كان هناك عميل محدد.</div> : rows.map((row,index) => <div key={index} className="grid grid-cols-1 gap-2 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-4" style={{borderColor:"var(--gold-border)"}}>
       <label className="gold-field">طريقة الدفع<select className="gold-form-input" value={row.method} onChange={e => updatePayment(rows,setRows,index,{method:e.target.value as PaymentMethod,cashBoxId:"",bankAccountId:""})}><option value="cash">نقداً</option><option value="bank_transfer">تحويل بنكي</option><option value="card">بطاقة</option><option value="other">أخرى</option></select></label>
       <label className="gold-field">المبلغ<input className="gold-form-input" type="number" min="0" step="0.01" value={row.amount} onChange={e => updatePayment(rows,setRows,index,{amount:e.target.value})} placeholder="0.00"/></label>
-      {row.method === "cash" ? <label className="gold-field">الصندوق<select className="gold-form-input" value={row.cashBoxId} onChange={e => updatePayment(rows,setRows,index,{cashBoxId:e.target.value})}><option value="">اختر صندوقاً</option>{(cashBoxesQuery.data || []).map((box: AnyRow) => <option key={box.id} value={box.id}>{box.code} — {box.name}</option>)}</select></label> : null}
+      {row.method === "cash" ? <label className="gold-field">الصندوق<select className="gold-form-input" value={row.cashBoxId || defaultCashBoxId} onChange={e => updatePayment(rows,setRows,index,{cashBoxId:e.target.value})}><option value="" disabled>{cashBoxesQuery.isLoading?"جارٍ تحميل الصناديق...":cashBoxesQuery.isError?"تعذر تحميل الصناديق":cashBoxes.length?"اختر صندوقاً":"لا توجد صناديق نشطة"}</option>{cashBoxes.map((box: AnyRow) => <option key={box.id} value={box.id}>{box.name}</option>)}</select></label> : null}
       {row.method === "bank_transfer" || row.method === "card" ? <label className="gold-field">الحساب البنكي<select className="gold-form-input" value={row.bankAccountId} onChange={e => updatePayment(rows,setRows,index,{bankAccountId:e.target.value})}><option value="">اختر حساباً</option>{(bankAccountsQuery.data || []).filter((bank: AnyRow) => !bank.currency?.code || bank.currency.code === (tab === "sales" ? saleCurrency : selectedReturnSale?.currency_code)).map((bank: AnyRow) => <option key={bank.id} value={bank.id}>{bank.code} — {bank.bank_name}</option>)}</select></label> : null}
       {row.method === "other" ? <label className="gold-field">رقم المرجع<input className="gold-form-input" value={row.reference} onChange={e => updatePayment(rows,setRows,index,{reference:e.target.value})} placeholder="مرجع العملية"/></label> : null}
       <div className="flex items-end justify-end"><button type="button" className="gold-icon-button" title="حذف الدفعة" onClick={() => removePayment(rows,setRows,index)}><Trash2 size={15}/></button></div>
