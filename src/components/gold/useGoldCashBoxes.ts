@@ -1,6 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
-import {useGoldSetup} from "@/pages/gold/GoldSetup";
+import {useGoldSetup} from "./useGoldSetup";
 export type GoldCashBox={id:string;name:string;is_active:boolean};
 export function useGoldCashBoxes(branch?:string){
  const setup=useGoldSetup(branch);
