@@ -20,5 +20,10 @@ export function useGoldNavigation(){
   if(roles.includes("accountant"))return accountingPaths.has(path);
   return false;
  };
- return {canView,isLoading:!!branch&&query.isLoading,isError:query.isError,hasBranch:!!branch,refetch:query.refetch};
+ // The currently released operational write roles are owner and manager.
+ // Accountants can view price history and accounts, not create price records.
+ const canCreate=(path:string)=>!query.isError&&!query.isLoading&&!!branch&&
+  ["/gold/sales","/gold/inventory","/gold/purchases","/gold/exchanges","/gold/prices"].includes(path)&&
+  (roles.includes("owner")||roles.includes("manager"));
+ return {canView,canCreate,isLoading:!!branch&&query.isLoading,isError:query.isError,hasBranch:!!branch,refetch:query.refetch};
 }
