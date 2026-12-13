@@ -69,11 +69,11 @@ function defaultLabor(item: AnyRow, currency: string) {
   return item.labor_mode === "fixed_piece" ? Number(raw).toFixed(2) : raw;
 }
 
-export default function GoldSales() {
+export default function GoldSales({openCreate=false}:{openCreate?:boolean}={}) {
   const qc = useQueryClient();
   const { activeBranch, isLoading: branchLoading } = useBranch();
   const [tab, setTab] = useState<Tab>("sales");
-  const [showSaleForm, setShowSaleForm] = useState(false);
+  const [showSaleForm, setShowSaleForm] = useState(openCreate);
   const [saleDate, setSaleDate] = useState(new Date().toISOString().slice(0, 10));
   const [saleCustomerId, setSaleCustomerId] = useState("");
   const [saleCurrency, setSaleCurrency] = useState("YER");
