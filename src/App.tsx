@@ -1,5 +1,6 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import GoldArabicValidation from "@/components/gold/GoldArabicValidation";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
@@ -152,7 +153,8 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
-      <Sonner />
+      <Sonner position="top-center" richColors closeButton dir="rtl" duration={5000} />
+      <GoldArabicValidation />
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <DocumentBrand />
         <AuthProvider>
