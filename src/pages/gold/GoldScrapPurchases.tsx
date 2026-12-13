@@ -60,10 +60,10 @@ function emptyPayment(): PaymentDraft {
   return { method: "cash", amount: "", cashBoxId: "", bankAccountId: "", reference: "" };
 }
 
-export default function GoldScrapPurchases() {
+export default function GoldScrapPurchases({openCreate=false}:{openCreate?:boolean}={}) {
   const qc = useQueryClient();
   const { activeBranch, isLoading: branchLoading } = useBranch();
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(openCreate);
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().slice(0, 10));
   const [locationId, setLocationId] = useState("");
   const [sellerName, setSellerName] = useState("");
